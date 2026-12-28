@@ -1,0 +1,5 @@
+using System; using System.IO; using System.Linq; using System.Reflection.Metadata; using System.Reflection.PortableExecutable;
+class R{ static void Main(string[] a){ foreach(var f in a){ using var pe=new PEReader(File.OpenRead(f)); var m=pe.GetMetadataReader(); int bad=0,ok=0;
+ foreach(var h in m.MemberReferences){ var r=m.GetMemberReference(h); if(m.GetString(r.Name)!=".ctor"||r.Parent.Kind!=HandleKind.TypeSpecification) continue; var b=m.GetBlobReader(m.GetTypeSpecification((TypeSpecificationHandle)r.Parent).Signature); b.ReadByte(); b.ReadByte(); var e=b.ReadTypeHandle(); if(e.Kind!=HandleKind.TypeReference) continue; var n=m.GetString(m.GetTypeReference((TypeReferenceHandle)e).Name); if(!n.Contains("Array")) continue;
+  var s=m.GetBlobReader(r.Signature); s.ReadByte(); s.ReadCompressedInteger(); s.ReadByte(); if(s.ReadByte()==0x18) bad++; else ok++; }
+ Console.WriteLine(Path.GetFileName(Path.GetDirectoryName(Path.GetFullPath(f)))+": lists made from a size read as an address: "+bad+", made properly: "+ok); } } }

@@ -1,0 +1,18 @@
+Sheaths 1.1.0 for the regular game
+==================================
+Sheaths for the Short Sword, Longsword, Dagger and Katana. Slide the weapon in at the mouth, push it home, pull to draw.
+Crafted on the crafting deck; the pages are in the crafting book.
+
+- Sheaths.dll goes in Mods of the game AND of the server. Everybody who joins that server needs it.
+- On a server without it there are no sheaths.
+- From the server console: spawn <player> shortswordsheath (or longswordsheath, daggersheath, katanasheath).
+- Large Sword and Custom Katana sheaths are inside too, and appear by themselves in a game that has those two swords.
+- The numbers in sheaths.bin are in saves: never change them. Without the mod, sheaths in a world cannot be loaded.
+
+Build: compile *.cs with refs.rsp and sheaths.bin as the resource "sheaths" (test/cc.sh).
+The test folder holds what packs the models and tests the mod in a small Unity 2020.3.23f1 project, without the game.
+
+Version 1.1.0
+- In the side slot of a bag a sheath leans forward over the shoulder, so the weapon can be drawn while the bag is worn.
+- While a sheath is in a slot it helps: the tip only has to come near the mouth, and the last part is drawn home. Held in a hand it works by hand alone, as before.
+- The katana sheath is turned around in slots.

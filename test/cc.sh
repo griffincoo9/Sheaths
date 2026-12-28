@@ -1,0 +1,1 @@
+cd "$(dirname "$0")/src"; D=C:/Users/Griffin/Documents/6000.7.0f1/Editor/Data/DotNetSdk; "/c/Users/Griffin/Documents/6000.7.0f1/Editor/Data/DotNetSdk/dotnet.exe" "$D/sdk/10.0.303/Roslyn/bincore/csc.dll" @refs.rsp -optimize+ -res:sheaths.bin,sheaths *.cs 2>&1 | grep -E "error|CS0(168|219|649|169)" | sort -u | head -40; ls -la Sheaths.dll

@@ -51,10 +51,31 @@ namespace Township.Sheaths
         {
             var net = GetComponent<NetworkPrefab>(); if (!net || !Register.Known.TryGetValue(net.Hash, out it)) { enabled = false; return; }
             dock = GetComponentInChildren<PickupDock>(true); path = it.path; feel = it.feel; wornFree = it.wornFree; open = it.open; if (!dock) return;
-            dock.OverridePositioning = Rest; dock.DockFilter += OnlyMe; dock.ItemUndocked += TakenHold;
+            dock.OverridePositioning = Rest; dock.DockFilter += OnlyMe; dock.ItemUndocked += TakenHold; dock.InteractionFilter += NotOthers;
         }
 
-        void OnDestroy() { if (!dock) return; dock.DockFilter -= OnlyMe; dock.ItemUndocked -= TakenHold; }
+        void OnDestroy() { if (!dock) return; dock.DockFilter -= OnlyMe; dock.ItemUndocked -= TakenHold; dock.InteractionFilter -= NotOthers; if (blade) blade.InteractionFilter -= NotOthers; }
+
+        /// <summary>Whose sheath this is just now: whoever wears it, also in a bag they wear, or else holds it. Null if it lies about or hangs on a rack.</summary>
+        public PlayerController Owner
+        {
+            get
+            {
+                var it = Pickup;
+                for (int i = 0; it && i < 6; i++) // a sheath in a bag in a slot
+                {
+                    var d = it.Dock; if (!d) return Holder(it); if (d.IsOwnedByPlayer) return d.PlayerController; it = d.GetComponentInParent<Pickup>();
+                }
+                return null;
+            }
+        }
+
+        // the game keeps others from what you wear, but does not know that a weapon in a worn or held sheath is yours too
+        void NotOthers(Interactor hand, Interactable what, ref bool result)
+        {
+            if (!result || !hand || what.Interactors.Contains(hand)) return; // one who is still putting a blade in may take it back
+            var owner = Owner; var who = hand.Controller ? hand.Controller.PlayerController : null; if (owner && who && who != owner) result = false;
+        }
 
         // no hand puts a weapon in the dock by itself, or it would snap in; and only what fits may rest there
         void OnlyMe(Interactor interactor, Pickup what, ref bool result) { if (interactor && !docking || FitOf(what, out _) == null) result = false; }
@@ -101,7 +122,7 @@ namespace Township.Sheaths
         void Begin(Pickup what, Pack.Fit how, Pose seated, float depth, bool locked, bool held)
         {
             blade = what; fit = how; seat = seated; home = false; follower = null; askedAt = askedFrom = 0; saidDepth = depth; wasHeld = held; coming = null; blendLeft = 0; helping = homing = false; blendTime = BlendTime; Slide.Begin(depth, how.depth, locked); ticked = Slide.Depth;
-            blade.IsDockingBlocked = true;
+            blade.IsDockingBlocked = true; blade.InteractionFilter += NotOthers;
             edges.Clear();
             foreach (var c in blade.Colliders)
             {
@@ -131,7 +152,7 @@ namespace Township.Sheaths
             var b = blade; blade = null; fit = null; flipped = false; follower = null; home = false;
             Lead(Pickup); Free(Pickup); if (!b) { edges.Clear(); return; }
             foreach (var c in edges) if (c) c.enabled = true; edges.Clear();
-            Lead(b); Free(b); b.IsDockingBlocked = false; leaving = spent = b; leftAt = Time.time; Ignore(b, true);
+            b.InteractionFilter -= NotOthers; Lead(b); Free(b); b.IsDockingBlocked = false; leaving = spent = b; leftAt = Time.time; Ignore(b, true);
             if (!b.IsInteractedWith) b.Rigidbody.velocity = Body.velocity + transform.TransformDirection(Vector3.up) * Mathf.Abs(Slide.Speed);
         }
 
@@ -321,7 +342,7 @@ namespace Township.Sheaths
         // resting in the dock: the game looks after it now
         void Settled()
         {
-            var b = blade; blade = null; follower = null; home = false; b.IsDockingBlocked = false; Free(b); Free(Pickup);
+            var b = blade; blade = null; b.InteractionFilter -= NotOthers; follower = null; home = false; b.IsDockingBlocked = false; Free(b); Free(Pickup);
             foreach (var c in edges) if (c) c.enabled = true; edges.Clear(); if (b.Dock) Docker(b).UpdateColliders(); // the dock switches off what is on, and only that comes back on
         }
 

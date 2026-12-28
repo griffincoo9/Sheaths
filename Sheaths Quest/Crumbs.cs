@@ -10,7 +10,7 @@ namespace Township.Sheaths
     /// </summary>
     public static class Crumbs
     {
-        const string Version = "1.1.6"; static string path;
+        const string Version = "1.1.7"; static string path;
         /// <summary>The file it is written in. It is only there while the sheaths are being made, or after that went wrong.</summary>
         public static string Path => path ??= System.IO.Path.Combine(MelonLoader.Utils.MelonEnvironment.UserDataDirectory, "Sheaths.step.txt");
 

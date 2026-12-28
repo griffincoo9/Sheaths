@@ -56,11 +56,42 @@ namespace Township.Sheaths
         {
             var net = host.GetComponent<NetworkPrefab>(); if (!net || !Register.Known.TryGetValue(net.Hash, out it)) { host.enabled = false; return; }
             dock = host.GetComponentInChildren<PickupDock>(true); path = it.path; feel = it.feel; wornFree = it.wornFree; open = it.open; if (!dock) return;
-            dock.add_ItemUndocked(taken = (System.Action<Interactor, Pickup, PickupDock>)TakenHold); dock.add_ItemDocked(landed = (System.Action<Interactor, Pickup, PickupDock>)Landed);
+            dock.add_ItemUndocked(taken = (System.Action<Interactor, Pickup, PickupDock>)TakenHold); dock.add_ItemDocked(landed = (System.Action<Interactor, Pickup, PickupDock>)Landed); all.Add(this);
         }
 
         /// <summary>Lets go.</summary>
-        public void OnDestroy() { sound.Hush(); if (dock && taken != null) dock.remove_ItemUndocked(taken); if (dock && landed != null) dock.remove_ItemDocked(landed); }
+        public void OnDestroy() { all.Remove(this); sound.Hush(); if (dock && taken != null) dock.remove_ItemUndocked(taken); if (dock && landed != null) dock.remove_ItemDocked(landed); }
+
+        /// <summary>Whose sheath this is just now: whoever wears it, also in a bag they wear, or else holds it. Null if it lies about or hangs on a rack.</summary>
+        public PlayerController Owner
+        {
+            get
+            {
+                var it = Pickup;
+                for (int i = 0; it && i < 6; i++) // a sheath in a bag in a slot
+                {
+                    var d = it.Dock; if (!d) return Holder(it); if (d.IsOwnedByPlayer) return d.PlayerController; it = d.GetComponentInParent<Pickup>();
+                }
+                return null;
+            }
+        }
+
+        static readonly List<Sheath> all = new List<Sheath>();
+
+        /// <summary>Listens to the game asking whether a hand may take something.</summary>
+        public static void Guard(HarmonyLib.Harmony h) => h.Patch(HarmonyLib.AccessTools.Method(typeof(Interactable), nameof(Interactable.AssessInteraction)), postfix: new HarmonyLib.HarmonyMethod(typeof(Sheath), nameof(Assessed)));
+        static void Assessed(Interactable __instance, Interactor __0, ref bool __result)
+        {
+            if (!__result) return; try { foreach (var s in all) if (s.Refuses(__0, __instance)) { __result = false; return; } } catch (System.Exception) { } // one that is just going away
+        }
+
+        /// <summary>Whether this hand may not take this: a weapon in a sheath that somebody else wears or holds.</summary>
+        public bool Refuses(Interactor hand, Interactable what)
+        {
+            if (!dock || !hand || !(what.Pointer == dock.Pointer || blade && what.Pointer == blade.Pointer)) return false;
+            foreach (var i in what.Interactors) if (i && i.Pointer == hand.Pointer) return false; // one who is still putting a blade in may take it back
+            var owner = Owner; var who = hand.Controller ? hand.Controller.PlayerController : null; return owner && who && who.Pointer != owner.Pointer;
+        }
 
         PickupDockInteractionHandler taken, landed; Pickup resting; Pose restAt; bool restKnown; float nextLook;
 

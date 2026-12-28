@@ -1,4 +1,4 @@
-Sheaths 1.1.0 for the regular game
+Sheaths 1.1.7 for the regular game
 ==================================
 Sheaths for the Short Sword, Longsword, Dagger and Katana. Slide the weapon in at the mouth, push it home, pull to draw.
 Crafted on the crafting deck; the pages are in the crafting book.
@@ -16,3 +16,7 @@ Version 1.1.0
 - In the side slot of a bag a sheath leans forward over the shoulder, so the weapon can be drawn while the bag is worn.
 - While a sheath is in a slot it helps: the tip only has to come near the mouth, and the last part is drawn home. Held in a hand it works by hand alone, as before.
 - The katana sheath is turned around in slots.
+
+Version 1.1.7
+- Nobody can take the weapon out of a sheath that somebody else wears or holds, also not while it is part of the way in.
+  A sheath that lies on the ground or hangs on a rack is open to anyone. Each player's own game does this, so everybody needs this version.

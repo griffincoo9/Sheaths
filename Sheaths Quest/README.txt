@@ -1,4 +1,4 @@
-Sheaths 1.1.6 for the Quest game
+Sheaths 1.1.7 for the Quest game
 ================================
 The same sheaths as the PC mod, for A Township Tale on a Quest with LemonLoader.
 Tried on a headset: it loads, the four sheaths are made and their crafting pages show. Not yet confirmed there: the sounds (new in 1.1.5) and crafting.
@@ -14,3 +14,8 @@ To install:
 - The numbers in sheaths.bin are in saves: never change them. They are the same as on the PC.
 
 Build: bash build/build.sh <questdlls folder of ATT-Quest-Modding-dlls, unpacked from the zip>. build/Check.cs looks for anything the Quest game was built without.
+
+Version 1.1.7
+- Nobody can take the weapon out of a sheath that somebody else wears or holds, also not while it is part of the way in.
+  A sheath that lies on the ground or hangs on a rack is open to anyone. Each player's own game does this, so everybody needs this version.
+  Not yet tried on a headset.

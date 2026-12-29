@@ -1,5 +1,5 @@
-Sheaths 1.1.9 for the Quest game
-================================
+Sheaths 1.1.10 for the Quest game
+=================================
 The same sheaths as the PC mod, for A Township Tale on a Quest with LemonLoader.
 Tried on a headset: it loads, the four sheaths are made and their crafting pages show. Not yet confirmed there: the sounds (new in 1.1.5) and crafting.
 
@@ -22,4 +22,9 @@ Version 1.1.7
 
 Version 1.1.9
 - The Katana Sheath also takes a katana that was built from parts, not only the finished one.
+  Not yet tried on a headset.
+
+Version 1.1.10
+- The Longsword Sheath also helps while you hold it in your hand, the same way sheaths do in a slot. The others still work by hand alone.
+- Sheaths have weight: they trail the hand a little, longer ones more, and more with a weapon inside. A second hand makes them lighter. The numbers are in SheathHeft.cs.
   Not yet tried on a headset.

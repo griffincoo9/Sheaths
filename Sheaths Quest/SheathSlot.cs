@@ -16,6 +16,9 @@ namespace Township.Sheaths
         /// <summary>From the top of the sheath to the middle of the handle, in metres.</summary>
         public const float Grip = 0.12f;
 
+        /// <summary>The Longsword Sheath's number: this one helps in a hand as well.</summary>
+        public const uint Long = 53630;
+
         /// <summary>Help going in: how far the tip may miss the mouth, how far above and below it is caught, all in metres, and how far it may point away, in degrees.</summary>
         public const float Miss = 0.13f, Above = 0.08f, Below = 0.22f, Angle = 55;
         /// <summary>A tip that passes quicker than this is a swing, in metres a second.</summary>

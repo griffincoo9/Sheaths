@@ -196,7 +196,7 @@ namespace Township.Sheaths
             {
                 var gp = Grip(grips); gp.transform = null; gp.isDisabled = gp.isSetupWithLeft = gp.isIgnoringAngle = gp.refuseMultipleHands = false; gp.offset = 0; gp.dockedRestriction = gp.nonDockedRestriction = (PickupFromDockRestriction)0; gp.thumbPosition = (ThumbPosition)0; gp.isUsingLocal = true; gp.position = x.position; gp.rotationEuler = x.euler; gp.linear = x.linear; gp.poleForward = Vector3.zero; gp.enabledFromDocks = new Il2CppSystem.Collections.Generic.List<PickupDockSettings>(); gp.rotationMode = (RotationMode)x.mode; return gp;
             }).ToArray();
-            Crumbs.At(s.name + ": network"); g.GetComponent<Rigidbody>().mass = s.weight;
+            Crumbs.At(s.name + ": network"); g.GetComponent<Rigidbody>().mass = s.weight * SheathHeft.Solid;
             var net = g.GetComponent<NetworkPrefab>(); net.hash = (int)s.prefab; net.canBeSpawnedThroughCommand = true; var kept = net.Embedded; for (int i = kept.Count - 1; i >= 0; i--) if (!kept[i]) kept.RemoveAt(i); if (kept.Count != 1) throw new Exception("the quiver has other parts than it had: " + kept.Count); foreach (var p in made.Select(p => p.GetComponent<NetworkEntity>()).OrderBy(e => e.embeddedId)) { if (p.embeddedId != kept.Count) throw new Exception("its parts are out of order"); kept.Add(p); }
             foreach (var c in g.GetComponentsInChildren<NetworkEntity>(true)) Tidy(c);
             Crumbs.At(s.name + ": behaviour"); g.AddComponent<SheathHost>();

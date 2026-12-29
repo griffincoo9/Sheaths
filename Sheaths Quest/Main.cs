@@ -8,9 +8,9 @@ using Il2CppInterop.Runtime.Injection;
 using MelonLoader;
 using UnityEngine;
 
-[assembly: MelonInfo(typeof(Township.Sheaths.SheathMod), "Sheaths", "1.1.9", "ATT modder")]
+[assembly: MelonInfo(typeof(Township.Sheaths.SheathMod), "Sheaths", "1.1.10", "ATT modder")]
 [assembly: MelonGame("Alta", "Att_Quest")]
-[assembly: AssemblyVersion("1.1.9.0")]
+[assembly: AssemblyVersion("1.1.10.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETCoreApp,Version=v8.0")]
 
 namespace Township.Sheaths

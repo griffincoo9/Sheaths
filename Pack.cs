@@ -33,6 +33,9 @@ namespace Township.Sheaths
             public SheathPath path; public SheathFeel feel; public Fit[] fits; public Step[] steps;
         }
 
+        // the game's finished katana, and the blade that a katana is built from
+        const uint Katana = 34994, ForgedKatana = 17174;
+
         /// <summary>The materials of its own.</summary>
         public Stuff[] stuffs;
         /// <summary>The sheaths.</summary>
@@ -58,6 +61,12 @@ namespace Township.Sheaths
                     var c = AudioClip.Create(n, f.Length / channels, channels, rate, false); c.SetData(f, 0); c.hideFlags = HideFlags.HideAndDontSave; return c;
                 });
                 if (all.Position != all.Length) throw new InvalidDataException("the sheaths do not end where they should");
+            }
+            foreach (var s in p.sheaths)
+            {
+                // a katana from the forge is the same blade as the finished one, but its model lies a quarter turn round
+                var whole = System.Array.Find(s.fits, f => f.prefab == Katana); if (whole == null || System.Array.Exists(s.fits, f => f.prefab == ForgedKatana)) continue;
+                var all2 = new List<Fit>(s.fits) { new Fit { prefab = ForgedKatana, position = whole.position, rotation = whole.rotation * Quaternion.Euler(-90, 0, 0), depth = whole.depth } }; s.fits = all2.ToArray();
             }
             if (!heard) p.sounds = new AudioClip[0]; return p;
         }

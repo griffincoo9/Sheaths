@@ -39,8 +39,8 @@ namespace Township.Sheaths
 
         const float BlendTime = 0.09f, Tick = 0.009f;
         Pickup pickup, blade, coming, leaving; Pose seat, blend; Pack.Fit fit; float blendLeft, fastest, ticked, comingDepth, leftAt; bool docking, wasHeld, flipped, passing; Pose turned = Pose.identity;
-        Pickup spent; Vector3 cameFrom; PickupDock hung; bool helping, homing; float furthest, blendTime = BlendTime; // the help it gives in a slot
-        readonly List<Collider> edges = new List<Collider>(); readonly SheathSound sound = new SheathSound();
+        Pickup spent; Vector3 cameFrom; PickupDock hung; bool helping, homing, byHand; float furthest, blendTime = BlendTime; // the help it gives in a slot
+        readonly List<Collider> edges = new List<Collider>(); readonly SheathSound sound = new SheathSound(); readonly SheathHeft heft = new SheathHeft();
         static readonly List<Interactor> hands = new List<Interactor>();
 
         Pickup follower; PlayerController boss; float bossAt, toldAt, sentAt, askedAt, toldDepth, saidDepth; bool toldLocked, home; float unsure, askedFrom;
@@ -49,7 +49,7 @@ namespace Township.Sheaths
 
         void Awake()
         {
-            var net = GetComponent<NetworkPrefab>(); if (!net || !Register.Known.TryGetValue(net.Hash, out it)) { enabled = false; return; }
+            var net = GetComponent<NetworkPrefab>(); if (!net || !Register.Known.TryGetValue(net.Hash, out it)) { enabled = false; return; } byHand = net.Hash == SheathSlot.Long;
             dock = GetComponentInChildren<PickupDock>(true); path = it.path; feel = it.feel; wornFree = it.wornFree; open = it.open; if (!dock) return;
             dock.OverridePositioning = Rest; dock.DockFilter += OnlyMe; dock.ItemUndocked += TakenHold; dock.InteractionFilter += NotOthers; all.Add(this);
         }
@@ -192,8 +192,10 @@ namespace Township.Sheaths
         // ---------------------------------------------------------------- each step
 
         bool Worn => Pickup.Dock;
-        // only in a slot, and not while it is shrunk away inside a bag
-        bool Helps => Worn && transform.lossyScale.y > 0.8f;
+        // in a slot, or in a hand for the long sword; not while it is shrunk away inside a bag
+        bool Helps => (Worn || InHand) && transform.lossyScale.y > 0.8f;
+        // the long sword is hard to aim at arm's length, so its sheath helps in a hand too
+        bool InHand => byHand && Pickup.IsInteractedWith;
 
         // beside a bag it leans, once the game has put it there
         void Hang()
@@ -207,7 +209,7 @@ namespace Township.Sheaths
 
         void FixedUpdate()
         {
-            if (!dock || !Pickup) return;
+            if (!dock || !Pickup) return; if (!Apart) heft.Feel(Pickup, Blade);
             if (!blade)
             {
                 if (!Apart) sound.Slide(gameObject, 0, 1, Time.fixedDeltaTime);
@@ -219,6 +221,7 @@ namespace Township.Sheaths
             var who = Holder(blade); if (!who) who = Holder(Pickup); if (!who) who = Wearer; if (who) { if (who != boss && who.IsLocalPlayer) wasHeld = false; boss = who; bossAt = Time.time; }
             float depth = Slide.Depth; SheathSlide.Change change;
             if (!who || !who.IsLocalPlayer) { Followed(who, held, dt); return; }
+            if (helping && !Worn && !InHand) helping = homing = false; // the sheath was let go of
             if (held && sheathHeld)
             {
                 float hand = LastHand = Hand(); if (!wasHeld) Slide.Grabbed(hand);
@@ -226,7 +229,7 @@ namespace Township.Sheaths
                 if (helping)
                 {
                     float reach = Slide.Depth + hand; furthest = Mathf.Max(furthest, reach); back = reach < furthest - SheathSlot.Back;
-                    if (back || !Worn || Slide.Locked) helping = homing = false; else if (Slide.Full - Slide.Depth < SheathSlot.Rest && Slide.Speed > 0.02f) homing = true;
+                    if (back || Slide.Locked) helping = homing = false; else if (Slide.Full - Slide.Depth < SheathSlot.Rest && Slide.Speed > 0.02f) homing = true;
                 }
                 change = homing ? Slide.Home(hand, dt, feel) : Slide.Hand(hand, dt, feel); wasHeld = true;
             }

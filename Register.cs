@@ -160,7 +160,7 @@ namespace Township.Sheaths
             {
                 var gp = (GrabPoint)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(GrabPoint)); Set(gp, "isUsingLocal", true); Set(gp, "position", x.position); Set(gp, "rotationEuler", x.euler); Set(gp, "linear", x.linear); Set(gp, "poleForward", Vector3.zero); Set(gp, "enabledFromDocks", new List<PickupDockSettings>()); gp.rotationMode = (RotationMode)x.mode; return gp;
             }).ToArray());
-            g.GetComponent<Rigidbody>().mass = s.weight;
+            g.GetComponent<Rigidbody>().mass = s.weight * SheathHeft.Solid;
             var net = g.GetComponent<NetworkPrefab>(); Set(net, "hash", (int)s.prefab); Set(net, "canBeSpawnedThroughCommand", true); var kept = net.Embedded; kept.RemoveAll(e => !e); if (kept.Count != 1) throw new Exception("the quiver has other parts than it had: " + kept.Count); foreach (var p in made.Select(p => p.GetComponent<NetworkEntity>()).OrderBy(e => (int)Get(e, "embeddedId"))) { if ((int)Get(p, "embeddedId") != kept.Count) throw new Exception("its parts are out of order"); kept.Add(p); }
             foreach (var c in g.GetComponentsInChildren<MonoBehaviour>(true)) Tidy(c);
             g.AddComponent<Sheath>();

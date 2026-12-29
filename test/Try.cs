@@ -16,7 +16,7 @@ public class SheathTry : MonoBehaviour
     // one step after another, and an error ends it at once rather than leaving it hanging
     static IEnumerator Safe(IEnumerator top)
     {
-        var stack = new Stack<IEnumerator>(); stack.Push(top); float end = Time.realtimeSinceStartup + 60;
+        var stack = new Stack<IEnumerator>(); stack.Push(top); float end = Time.realtimeSinceStartup + 150;
         while (stack.Count > 0)
         {
             object at = null; try { if (Time.realtimeSinceStartup > end) throw new Exception("more than a minute"); if (!stack.Peek().MoveNext()) { stack.Pop(); continue; } at = stack.Peek().Current; } catch (Exception e) { Check(false, "stopped: " + e); yield break; }
@@ -43,6 +43,7 @@ public class SheathTry : MonoBehaviour
         foreach (var n in new[] { "GenerateSerializedData", "ChangePickupsSaveMode", "CreateNewImage", "OnQuantityChanged" }) h.Patch(AccessTools.Method(typeof(PickupDock), n), prefix: new HarmonyMethod(typeof(SheathTry), nameof(Skip))); h.Patch(AccessTools.Method(typeof(GameTaskManager), "ActionExecuted"), prefix: new HarmonyMethod(typeof(SheathTry), nameof(Skip))); // saving and quests have nothing to work with here
         if (Bare) h.Patch(AccessTools.PropertyGetter(typeof(ApplicationManager), "IsHeadless"), prefix: new HarmonyMethod(typeof(SheathTry), nameof(Yes)));
         Check(SheathMod.Server == Bare, "knows that it is " + (Bare ? "a server without a screen" : "a game with a screen"));
+        new HarmonyLib.Harmony("own-hand").Patch(AccessTools.PropertyGetter(typeof(Interactor), "IsLocal"), prefix: new HarmonyMethod(typeof(SheathTry), nameof(OwnHand))); // before anything that asks is compiled, or it keeps the real answer
         SheathMod.Start(h); SheathMod.Serve(); PrefabManager.PrepareSpawnSetups();
         h.Patch(AccessTools.PropertyGetter(typeof(BeastVoice), "Loudness"), prefix: new HarmonyMethod(typeof(SheathTry), nameof(Quiet))); h.Patch(AccessTools.Method(typeof(BeastVoice), "Ears"), prefix: new HarmonyMethod(typeof(SheathTry), nameof(Skip)));
         h.Patch(AccessTools.Method(typeof(SheathServer), "Entity"), prefix: new HarmonyMethod(typeof(SheathTry), nameof(Find))); h.Patch(AccessTools.Method(typeof(SheathServer), "All"), prefix: new HarmonyMethod(typeof(SheathTry), nameof(ToAll))); h.Patch(AccessTools.Method(typeof(Net), "Tell", new[] { typeof(Township.Sheaths.Say), typeof(byte[]) }), prefix: new HarmonyMethod(typeof(SheathTry), nameof(ToServer)));
@@ -170,20 +171,23 @@ public class SheathTry : MonoBehaviour
     }
 
     // the help a sheath gives while it is in a slot, and only then
+    static bool ownHand; static bool OwnHand(ref bool __result) { __result = ownHand; return false; }
+    static readonly bool Heft = Environment.GetEnvironmentVariable("ATT_HEFT") == "1"; static readonly bool HandOnly = Environment.GetEnvironmentVariable("ATT_HAND") == "1"; // only the weight, or only the help, in the hand
     static bool inSlot, hooked; static void Slot(ref bool __result) { if (inSlot) __result = true; }
     IEnumerator InSlot()
     {
         if (!hooked) { hooked = true; new HarmonyLib.Harmony("sheath-slot").Patch(AccessTools.PropertyGetter(typeof(Sheath), "Worn"), postfix: new HarmonyMethod(typeof(SheathTry), nameof(Slot))); }
-        foreach (var (sheath, sword) in new[] { (54946u, 38566u), (25405u, 34994u) })
+        foreach (var (sheath, sword) in Heft ? new (uint, uint)[0] : HandOnly ? new[] { (SheathSlot.Long, 56124u) } : new[] { (54946u, 38566u), (25405u, 34994u), (SheathSlot.Long, 56124u) })
         {
-            inSlot = false; wires.Clear(); cut = false; sides = null; sides = new[] { Make("player", false, sheath, sword), Make("server", true, sheath, sword), Make("watcher", false, sheath, sword) }; var a = sides[0]; string who = "in a slot, " + PrefabManager.GetPrefab(sword).name + ": ";
+            inSlot = false; wires.Clear(); cut = false; sides = null; sides = new[] { Make("player", false, sheath, sword), Make("server", true, sheath, sword), Make("watcher", false, sheath, sword) }; var a = sides[0]; bool byHand = sheath == SheathSlot.Long; string who = (byHand ? "sheath in the hand, " : "in a slot, ") + PrefabManager.GetPrefab(sword).name + ": ";
             foreach (var d in sides) { Take(d.hold, d.sheath); Take(d.sword, d.blade); } var fit = a.s.FitOf(a.blade, out var seat); float full = fit.depth; var tipIn = SheathPath.Mul(SheathPath.Inverse(seat), a.s.Path.At(full));
             Pose Deep(float depth) => a.s.Path.Weapon(seat, full, depth);
             Pose Rough(float depth, float off, float lean, float roll) => SheathPath.Mul(SheathPath.Mul(new Pose(new Vector3(off, -depth, 0), Quaternion.Euler(lean, 0, 0) * Quaternion.Euler(0, roll, 0)), new Pose(Vector3.zero, Quaternion.identity)), SheathPath.Inverse(tipIn));
-            // held in a hand: a rough push must not go in
-            hand = Rough(-.3f, .09f, 35, 60); yield return Steps(.1f, null); yield return Steps(.4f, k => hand = Rough(Mathf.Lerp(-.3f, .15f, k), .09f, 35, 60)); yield return Steps(.2f, null); Check(sides.All(d => !d.s.IsSliding), who + "held in the hand instead, a rough push does not go in: " + Now);
+            // held in a hand: a rough push must not go in, but for the long sword
+            if (!byHand) {
+            hand = Rough(-.3f, .09f, 35, 60); yield return Steps(.1f, null); yield return Steps(.4f, k => hand = Rough(Mathf.Lerp(-.3f, .15f, k), .09f, 35, 60)); yield return Steps(.2f, null); Check(sides.All(d => !d.s.IsSliding), who + "held in the hand instead, a rough push does not go in: " + Now); }
             // in a slot it does
-            inSlot = true; hand = Rough(-.4f, .09f, 35, 60); yield return Steps(.1f, null); Check(sides.All(d => !d.s.IsSliding), who + "nothing is caught from 40 cm away"); yield return Steps(.5f, k => hand = Rough(Mathf.Lerp(-.4f, .02f, k), .09f, 35, 60)); yield return Steps(.3f, null); Check(sides.All(d => d.s.IsSliding && !d.s.Slide.Locked) && Same(.01f), who + "a rough push goes in for everybody: " + Now);
+            inSlot = !byHand; hand = Rough(-.4f, .09f, 35, 60); yield return Steps(.1f, null); Check(sides.All(d => !d.s.IsSliding), who + "nothing is caught from 40 cm away"); yield return Steps(.5f, k => hand = Rough(Mathf.Lerp(-.4f, .02f, k), .09f, 35, 60)); yield return Steps(.3f, null); Check(sides.All(d => d.s.IsSliding && !d.s.Slide.Locked) && Same(.01f), who + "a rough push goes in for everybody: " + Now);
             float stop = full - .28f; var a0 = hand; yield return Steps(.5f, k => { var to = Deep(stop); hand = new Pose(Vector3.Lerp(a0.position, to.position, k), Quaternion.Slerp(a0.rotation, to.rotation, k)); }); yield return Steps(.5f, null); Check(sides.All(d => d.s.IsSliding && d.s.Slide.Locked) && Same(), who + "the hand stops 28 cm short and it is drawn home: " + Now);
             yield return Steps(.8f, null); Check(a.s.IsSliding && a.s.Slide.Locked, who + "and stays home with the hand still there");
             yield return Steps(.15f, k => hand = Deep(stop - .03f * k)); yield return Steps(.2f, null); Check(a.s.Slide.Locked, who + "a 3 cm tug does not free it");
@@ -192,11 +196,34 @@ public class SheathTry : MonoBehaviour
             yield return Steps(.3f, k => hand = Deep(Mathf.Lerp(-.05f, -.45f, k))); yield return Steps(.4f, k => hand = Rough(Mathf.Lerp(-.45f, .02f, k), .06f, 20, 10)); yield return Steps(.3f, null); Check(sides.All(d => d.s.IsSliding), who + "brought back from further away, it goes in again: " + Now);
             yield return Steps(.3f, k => hand = Rough(Mathf.Lerp(.02f, -.2f, k), .06f, 20, 10)); yield return Steps(.4f, null); Check(sides.All(d => !d.s.IsSliding), who + "pulled back early, it lets go: " + Now);
             yield return Steps(.3f, k => hand = Deep(Mathf.Lerp(-.2f, -.5f, k))); yield return Steps(.1f, null); yield return Steps(.14f, k => hand = Rough(.02f, Mathf.Lerp(-.6f, .6f, k), 20, 10)); yield return Steps(.2f, null); Check(sides.All(d => !d.s.IsSliding), who + "a swing past the mouth is not caught: " + Now);
+            if (byHand)
+            {
+                // the sheath is dropped just after the help took hold: the blade must not keep it hanging at the mouth
+                hand = Rough(-.45f, .05f, 15, 0); yield return Steps(.2f, null); yield return Steps(.4f, k => hand = Rough(Mathf.Lerp(-.45f, .02f, k), .05f, 15, 0)); yield return Steps(.1f, null); bool had = sides.All(d => d.s.IsSliding); Let(false, true); yield return Steps(1, null);
+                bool help = (bool)F(a.s, "helping"); Check(had && !help, who + "the sheath let go of, the help stops: " + Now); foreach (var d in sides) d.Do(() => Take(d.hold, d.sheath)); yield return Steps(.3f, k => hand = Deep(Mathf.Lerp(0, -.5f, k))); yield return Steps(.5f, null); Check(sides.All(d => !d.s.IsSliding), who + "and it comes away: " + Now);
+            }
             // in, home and let go of
             hand = Rough(-.45f, .05f, 15, 0); yield return Steps(.2f, null); yield return Steps(.4f, k => hand = Rough(Mathf.Lerp(-.45f, .02f, k), .05f, 15, 0)); yield return Steps(.2f, null); a0 = hand; yield return Steps(.5f, k => { var to = Deep(stop); hand = new Pose(Vector3.Lerp(a0.position, to.position, k), Quaternion.Slerp(a0.rotation, to.rotation, k)); }); yield return Steps(.4f, null); Let(true, false); yield return Steps(.6f, null); Check(sides.All(d => d.blade.Dock == d.s.Dock) && Same(), who + "let go of, it rests for everybody: " + Now);
             foreach (var d in sides) d.Do(() => { Object.DestroyImmediate(d.blade.gameObject); Object.DestroyImmediate(d.sheath.gameObject); });
         }
         inSlot = false; hand = Pose.identity;
+        // the weight in the hand
+        float dag = SheathHeft.Follow(.3f, 0, 1), sho = SheathHeft.Follow(.6f, 0, 1), lon = SheathHeft.Follow(.8f, 0, 1), full1 = SheathHeft.Follow(.6f, 5, 1), two = SheathHeft.Follow(.6f, 5, 2);
+        Check(dag < .7f && dag > sho && sho > lon && lon > SheathHeft.Least && full1 < sho && two > full1, $"heavier ones follow more slowly: dagger {dag:F2}, short sword {sho:F2}, longsword {lon:F2}; with a sword in it {full1:F2}, in two hands {two:F2}");
+        foreach (var number in new[] { 40329u, 54946u, 53630u, 25405u })
+        {
+            var side = Make("player", false, number, 38566u); side.Do(() =>
+            {
+                Take(side.hold, side.sheath); var vj = side.hold.gameObject.AddComponent<VelocityJoint>(); vj.PositionMultiplier = 25; vj.RotationMultiplier = 180; side.sheath.JointManager.Joints[side.hold] = vj; var heft = new SheathHeft();
+                ownHand = false; heft.Feel(side.sheath, null); Check(vj.PositionMultiplier == 25, side.sheath.name + ": another player's hand is left alone"); ownHand = true; bool local = side.hold.IsLocal; heft.Feel(side.sheath, null); heft.Feel(side.sheath, null); float want = SheathHeft.Follow(side.sheath.RawWeight, 0, 1), alone = vj.PositionMultiplier; heft.Feel(side.sheath, side.blade); float with = vj.PositionMultiplier; heft.Feel(side.sheath, null);
+                Check(local && Mathf.Abs(alone - 25 * want) < .01f && Mathf.Abs(vj.RotationMultiplier - 180 * want) < .1f && with < alone && Mathf.Abs(vj.PositionMultiplier - alone) < .01f, $"{side.sheath.name}: weighs {side.sheath.RawWeight}, knocks as {side.sheath.Rigidbody.mass:F2}, follows at {alone:F1} of 25, with a sword in it {with:F1}, and is as before without it; own hand {local}");
+                // a real hand's move, step by step, as the game works it out
+                var curve = new AnimationCurve(new Keyframe(0, 0, 2, 2), new Keyframe(.3f, 1, 0, 0)); float at = 0, last = 0, worst = 0, dt = 1 / 90f, late = 0; bool past = false;
+                for (int i = 0; i < 90; i++) { float to = .5f * Mathf.SmoothStep(0, 1, i * dt / .35f); at += curve.Evaluate(Mathf.Abs(to - at)) * 25 * SheathHeft.Follow(side.sheath.RawWeight, 5, 1) * Mathf.Sign(to - at) * dt; worst = Mathf.Max(worst, to - at); past |= at > .5f + .002f; if (at < .49f) late = i * dt; last = at; }
+                Check(!past && worst > .02f && worst < .2f && last > .495f, $"   with a sword in it, a half-metre move in 0.35 s: trails {worst * 100:F0} cm at most, there after {late:F2} s, never past the hand"); Object.DestroyImmediate(vj);
+            });
+            side.Do(() => { Object.DestroyImmediate(side.blade.gameObject); Object.DestroyImmediate(side.sheath.gameObject); });
+        }
         // the lean mirrors, and the handle comes to the same place on both sides
         var l = SheathSlot.Leaning(1, 0, .8f, Quaternion.identity); var q = SheathSlot.Leaning(-1, 0, .8f, Quaternion.identity); Vector3 lu = l.rotation * Vector3.up, qu = q.rotation * Vector3.up; Check(Mathf.Abs(lu.x + qu.x) < .001f && Mathf.Abs(lu.y - qu.y) < .001f && lu.x > .5f && Mathf.Abs(l.position.x + q.position.x) < .001f, "beside a bag it leans forward on both sides");
     }
@@ -204,7 +231,7 @@ public class SheathTry : MonoBehaviour
     IEnumerator Slides()
     {
         Physics.autoSimulation = false; Check(sides == null, "getting ready"); Exception bad = null;
-        foreach (var (sheath, sword, turned) in new[] { (54946u, 38566u, false), (54946u, 38566u, true), (25405u, 34994u, false) })
+        foreach (var (sheath, sword, turned) in Heft || HandOnly ? new (uint, uint, bool)[0] : new[] { (54946u, 38566u, false), (54946u, 38566u, true), (25405u, 34994u, false) })
         {
             try { sides = null; var three = new[] { Make("player", false, sheath, sword), Make("server", true, sheath, sword), Make("watcher", false, sheath, sword) }; sides = three; wires.Clear(); told = 0; cut = false; } catch (Exception e) { bad = e; } if (bad != null) { Check(false, "sides " + bad); yield break; }
             var a = sides[0]; string who = PrefabManager.GetPrefab(sword).name + (turned ? " turned round" : "") + ": "; Debug.Log("== " + who); Take(a.hold, a.sheath); Take(sides[1].hold, sides[1].sheath); Take(sides[2].hold, sides[2].sheath); foreach (var d in sides) Take(d.sword, d.blade);

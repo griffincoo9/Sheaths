@@ -1,5 +1,5 @@
-Sheaths 1.1.9 for the regular game
-==================================
+Sheaths 1.1.10 for the regular game
+===================================
 Sheaths for the Short Sword, Longsword, Dagger and Katana. Slide the weapon in at the mouth, push it home, pull to draw.
 Crafted on the crafting deck; the pages are in the crafting book.
 
@@ -28,3 +28,8 @@ Version 1.1.8 (PC and server)
 Version 1.1.9
 - The Katana Sheath also takes a katana that was built from parts, not only the finished one.
   Not yet tried on a headset.
+
+Version 1.1.10 (PC and server)
+- The Longsword Sheath also helps while you hold it in your hand, the same way sheaths do in a slot. The others still work by hand alone.
+- Sheaths have weight: they trail the hand a little, longer ones more, and more with a weapon inside. A second hand makes them lighter. The numbers are in SheathHeft.cs.
+  Not yet tried in a headset. The Quest version is still 1.1.9 and does not have these two.

@@ -1,4 +1,4 @@
-Sheaths 1.1.8 for the regular game
+Sheaths 1.1.9 for the regular game
 ==================================
 Sheaths for the Short Sword, Longsword, Dagger and Katana. Slide the weapon in at the mouth, push it home, pull to draw.
 Crafted on the crafting deck; the pages are in the crafting book.
@@ -24,3 +24,7 @@ Version 1.1.7
 Version 1.1.8 (PC and server)
 - The server itself now refuses it when somebody takes the weapon out of another player's sheath, so only the server needs this version for that.
   A player on an older version may see the weapon in hand for a moment before it goes back.
+
+Version 1.1.9
+- The Katana Sheath also takes a katana that was built from parts, not only the finished one.
+  Not yet tried on a headset.

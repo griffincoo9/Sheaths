@@ -10,9 +10,9 @@ using Alta.Networking;
 using MelonLoader;
 using UnityEngine;
 
-[assembly: MelonInfo(typeof(Township.Sheaths.SheathMod), "Sheaths", "1.1.8", "ATT modder")]
+[assembly: MelonInfo(typeof(Township.Sheaths.SheathMod), "Sheaths", "1.1.9", "ATT modder")]
 [assembly: MelonGame("Alta", "A Township Tale")]
-[assembly: AssemblyVersion("1.1.8.0")]
+[assembly: AssemblyVersion("1.1.9.0")]
 
 namespace Township.Sheaths
 {

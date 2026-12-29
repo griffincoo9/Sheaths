@@ -11,7 +11,7 @@ public class SheathTry : MonoBehaviour
         Application.logMessageReceived += (m, s, t) => { if (t == LogType.Exception || t == LogType.Error) errors.Add(m.Split('\n')[0] + " @ " + string.Join(" < ", s.Split('\n').Take(4).ToArray())); };
         bool ok = true; try { Setup(); } catch (Exception e) { Check(false, "setup " + e); ok = false; }
         yield return null; if (ok) { try { Lists(); } catch (Exception e) { Check(false, "lists " + e); } foreach (var s in Register.Prefabs) try { Thing(s); } catch (Exception e) { Check(false, s.name + " " + e); } yield return null; if (!All) yield return Safe(Slides()); if (!Bare) yield return Safe(Pictures()); }
-        foreach (var g in errors.GroupBy(e => e).Take(12)) Say("error x" + g.Count() + ": " + g.Key); Say("done"); Type.GetType("UnityEditor.EditorApplication, UnityEditor").GetMethod("Exit").Invoke(null, new object[] { 0 });
+        foreach (var g in errors.GroupBy(e => e).Take(12)) Say("error x" + g.Count() + ": " + g.Key); Say("done"); System.Diagnostics.Process.GetCurrentProcess().Kill(); Type.GetType("UnityEditor.EditorApplication, UnityEditor").GetMethod("Exit").Invoke(null, new object[] { 0 });
     }
     // one step after another, and an error ends it at once rather than leaving it hanging
     static IEnumerator Safe(IEnumerator top)
@@ -133,6 +133,42 @@ public class SheathTry : MonoBehaviour
     static bool Same(float near = .002f) { var a = At(sides[0]); return sides.All(d => { var b = At(d); return (a.position - b.position).magnitude < near && Quaternion.Angle(a.rotation, b.rotation) < .5f; }); }
     static int Sharp(Side d) => d.blade.Colliders.Count(c => c && c.enabled && !c.isTrigger); static bool Synced(Side d) => d.blade.Entity.Prefab.IsSyncingPosition && d.sheath.Entity.Prefab.IsSyncingPosition;
 
+    // somebody whose game has no such rule grabs a weapon that is in the player's sheath: only the server can say no
+    static readonly List<string> sent = new List<string>(); static int passed; static bool guarded;
+    static bool Note(MethodBase __originalMethod, object __instance) { sent.Add(__originalMethod.Name + " " + __instance.GetType().GetGenericArguments()[0].Name); return false; }
+    static bool NoChunk(ref object __result) { __result = null; return false; } static void Warned(string __0) => Say("   warned: " + __0);
+    static bool Went() { passed++; return false; } static bool Named(uint id, ref Interactable __result) { __result = id == 7 ? now.sheath : id == 8 ? now.blade : null; return false; }
+    static void Grabs(Side sv, Interactor hand, Pickup what)
+    {
+        var ps = typeof(GrabPointArguments).Assembly; object args = default(GrabPointArguments); AccessTools.Field(typeof(GrabPointArguments), "target").SetValue(args, what.Entity.Identifier); AccessTools.Field(typeof(GrabPointArguments), "lastRotation").SetValue(args, Quaternion.identity);
+        var wc = typeof(Alta.Serialization.StreamWriter).GetConstructors().First(c => c.GetParameters().Length == 1 && c.GetParameters()[0].ParameterType.IsArray); var buf = Array.CreateInstance(wc.GetParameters()[0].ParameterType.GetElementType(), 256); var w = (Alta.Serialization.StreamWriter)wc.Invoke(new object[] { buf });
+        ((GrabPointArguments)args).Serialize(w); w.AlignAndFlush(); var rc = typeof(Alta.Serialization.StreamReader).GetConstructors().First(c => c.GetParameters().Length == 2 && c.GetParameters()[0].ParameterType.IsArray); var r = (Alta.Serialization.Stream)rc.Invoke(new object[] { buf, Convert.ChangeType(128, rc.GetParameters()[1].ParameterType) });
+        AccessTools.Method(typeof(Interactor), "SyncStartGrabPoint").Invoke(hand, new object[] { hand.Controller.PlayerController.NetworkPlayer, r, default(GrabPointArguments) });
+    }
+    static void Thief(string who, bool rests)
+    {
+        var sv = sides[1]; sv.Do(() =>
+        {
+            foreach (var i in new[] { sv.sword, sv.hold, sv.thief })
+            {
+                foreach (var n in new[] { "syncStart", "syncEnd", "syncStartGrabPoint" })
+                {
+                    var f = AccessTools.Field(typeof(Interactor), n); f.SetValue(i, System.Runtime.Serialization.FormatterServices.GetUninitializedObject(f.FieldType)); if (guarded) continue;
+                    if (n != "syncStart") foreach (var q in f.FieldType.GetMethods().Where(q => q.Name.StartsWith("SendTo") && q.GetParameters().Any(z => z.ParameterType == f.FieldType.GetGenericArguments()[0]))) h.Patch(AccessTools.Method(q.DeclaringType, q.Name, q.GetParameters().Select(z => z.ParameterType).ToArray()), prefix: new HarmonyMethod(typeof(SheathTry), nameof(Note)));
+                }
+                if (!guarded) { h.Patch(AccessTools.Method(typeof(Interactor), "ReadStartArguments"), prefix: new HarmonyMethod(typeof(SheathTry), nameof(Went))); h.Patch(AccessTools.Method(typeof(Guard), "Named"), prefix: new HarmonyMethod(typeof(SheathTry), nameof(Named))); var dk = AccessTools.Field(typeof(PickupDocker), "requestDock").FieldType; foreach (var q in dk.GetMethods().Where(q => q.Name == "SendToPlayer" && q.GetParameters().Length == 2)) h.Patch(AccessTools.Method(q.DeclaringType, q.Name, q.GetParameters().Select(z => z.ParameterType).ToArray()), prefix: new HarmonyMethod(typeof(SheathTry), nameof(Note))); }
+                if (!guarded) { h.Patch(AccessTools.PropertyGetter(typeof(NetworkEntity), "Chunk"), prefix: new HarmonyMethod(typeof(SheathTry), nameof(NoChunk))); h.Patch(AccessTools.Method(typeof(MelonLoader.MelonLogger), "Warning", new[] { typeof(string) }), prefix: new HarmonyMethod(typeof(SheathTry), nameof(Warned))); }
+                guarded = true; var p = i.Controller.PlayerController; p.IsAlive = true; if (p.NetworkPlayer == null) AccessTools.Property(typeof(PlayerController), "NetworkPlayer").SetValue(p, System.Runtime.Serialization.FormatterServices.GetUninitializedObject(AccessTools.Property(typeof(PlayerController), "NetworkPlayer").PropertyType), null);
+                if (!i.Controller.Hand) { var hf = AccessTools.Field(typeof(Controller), "hand"); var g = new GameObject("hand"); g.SetActive(false); hf.SetValue(i.Controller, g.AddComponent(hf.FieldType)); }
+            }
+            string state = rests ? "resting" : "part of the way in"; Check(sides.All(d => Sheath.Refused(d.thief, d.blade)) && sides.All(d => !Sheath.Refused(d.sword, d.blade) && !Sheath.Refused(d.thief, d.sheath)), who + state + ", it is the player's own for everybody");
+            sent.Clear(); passed = 0; if (rests) { AccessTools.Method(typeof(PickupDocker), "Undock").Invoke(F(sv.blade, "docker"), new object[] { sv.thief, true, 1 }); Check(sv.blade.Dock == sv.s.Dock && !sv.s.IsSliding, who + "the server leaves it in the sheath when another's game says it took it; told: " + string.Join(", ", sent)); }
+            sent.Clear(); Grabs(sv, sv.thief, sv.blade); Check(passed == 0 && !sent.Contains("SendToChunks GrabPointArguments") && sent.Contains("SendToPlayer InteractArguments") && sent.Contains("SendToPlayer RequestDockArguments") == rests, who + "nor does it pass the grab on, but puts it right with the one who tried: " + string.Join(", ", sent));
+            sent.Clear(); Grabs(sv, sv.sword, sv.blade); Check(passed == 1 && sent.Count == 1 && sent[0] == "SendToChunks GrabPointArguments", who + "the player's own hand may: " + string.Join(", ", sent));
+            Drop(sv.hold, sv.sheath); sent.Clear(); passed = 0; Grabs(sv, sv.thief, sv.blade); Check(passed == 1 && sent.Contains("SendToChunks GrabPointArguments"), who + "and anybody may when nobody has the sheath"); Take(sv.hold, sv.sheath);
+        });
+    }
+
     // the help a sheath gives while it is in a slot, and only then
     static bool inSlot, hooked; static void Slot(ref bool __result) { if (inSlot) __result = true; }
     IEnumerator InSlot()
@@ -181,12 +217,12 @@ public class SheathTry : MonoBehaviour
             a.Do(() => Check(!Hear((byte[])AccessTools.Method(typeof(Sheath), "News").Invoke(a.s, new object[] { Sheath.Act.Out }), null) && a.s.IsSliding, who + "nobody can pull it out of the player's own hands"));
             sides[1].Do(() => Check(!Hear((byte[])AccessTools.Method(typeof(Sheath), "News").Invoke(sides[1].s, new object[] { Sheath.Act.Out }), sides[1].thief.Controller.PlayerController) && sides[1].s.IsSliding, who + "the server does not believe a player who holds neither"));
             Let(true, false); yield return Steps(.5f, null); Check(sides.All(d => d.blade.Dock == d.s.Dock && !d.s.IsSliding && !d.blade.IsDockingBlocked) && Same(), who + "let go of, it rests for everybody: " + Now); Check(sides.All(d => Sharp(d) == 0), who + "and is all switched off by the dock: " + string.Join(",", sides.Select(Sharp)));
-            var rest = At(a); Check((rest.position - seat.position).magnitude < .002f && Quaternion.Angle(rest.rotation, seat.rotation) < .5f, who + "in the right place");
+            var rest = At(a); Check((rest.position - seat.position).magnitude < .002f && Quaternion.Angle(rest.rotation, seat.rotation) < .5f, who + "in the right place"); try { Thief(who, true); } catch (Exception e) { bad = e; } if (bad != null) { Check(false, "thief " + bad); yield break; }
             hand = Deep(full); Grab(); yield return Steps(.3f, null); Check(sides.All(d => d.s.IsSliding && d.s.Slide.Locked && !d.blade.Dock) && Same(), who + "taken hold of again: " + Now);
             yield return Steps(.4f, k => hand = Deep(Mathf.Lerp(full, -.25f, k))); yield return Steps(.45f, null); Check(sides.All(d => !d.s.IsSliding && !d.blade.Dock && !d.blade.Rigidbody.isKinematic && !d.blade.IsDockingBlocked && Sharp(d) == sharp), who + "drawn, sharp and free for everybody: " + Now); Check(Synced(sides[1]), who + "the server speaks of its place again");
             Check(sides.All(d => d.blade.transform.parent == d.sword.Folder || d.server) && sides.All(d => d.blade.JointManager.Joints.Values.OfType<VelocityJoint>().All(v => v.enabled)), who + "and is moved by the hand again"); int before = told;
             // both dropped, half in
-            yield return Steps(.2f, k => hand = Deep(Mathf.Lerp(-.12f, .1f, k))); yield return Steps(.25f, k => hand = Deep(Mathf.Lerp(.1f, full * .5f, k))); yield return Steps(.2f, null); Check(sides.All(d => d.s.IsSliding), who + "half in: " + Now); Let(true, true); yield return Steps(1.1f, null); Check(sides.All(d => d.blade.Dock == d.s.Dock) && Same(), who + "both dropped, it slides home by itself: " + Now);
+            yield return Steps(.2f, k => hand = Deep(Mathf.Lerp(-.12f, .1f, k))); yield return Steps(.25f, k => hand = Deep(Mathf.Lerp(.1f, full * .5f, k))); yield return Steps(.2f, null); Check(sides.All(d => d.s.IsSliding), who + "half in: " + Now); try { Thief(who, false); } catch (Exception e) { bad = e; } if (bad != null) { Check(false, "thief " + bad); yield break; } Let(true, true); yield return Steps(1.1f, null); Check(sides.All(d => d.blade.Dock == d.s.Dock) && Same(), who + "both dropped, it slides home by itself: " + Now);
             // taken out and dropped when barely in
             foreach (var d in sides) d.Do(() => Take(d.hold, d.sheath)); hand = Deep(full); Grab(); yield return Steps(.25f, null); yield return Steps(.4f, k => hand = Deep(Mathf.Lerp(full, .12f, k))); yield return Steps(.15f, null); Let(true, true); yield return Steps(.8f, null); Check(sides.All(d => !d.blade.Dock && !d.s.IsSliding && !d.blade.Rigidbody.isKinematic) && Synced(sides[1]), who + "both dropped when barely in, it falls out: " + Now);
             // the player's game goes quiet

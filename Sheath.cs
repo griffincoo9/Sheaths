@@ -51,10 +51,10 @@ namespace Township.Sheaths
         {
             var net = GetComponent<NetworkPrefab>(); if (!net || !Register.Known.TryGetValue(net.Hash, out it)) { enabled = false; return; }
             dock = GetComponentInChildren<PickupDock>(true); path = it.path; feel = it.feel; wornFree = it.wornFree; open = it.open; if (!dock) return;
-            dock.OverridePositioning = Rest; dock.DockFilter += OnlyMe; dock.ItemUndocked += TakenHold; dock.InteractionFilter += NotOthers;
+            dock.OverridePositioning = Rest; dock.DockFilter += OnlyMe; dock.ItemUndocked += TakenHold; dock.InteractionFilter += NotOthers; all.Add(this);
         }
 
-        void OnDestroy() { if (!dock) return; dock.DockFilter -= OnlyMe; dock.ItemUndocked -= TakenHold; dock.InteractionFilter -= NotOthers; if (blade) blade.InteractionFilter -= NotOthers; }
+        void OnDestroy() { all.Remove(this); if (!dock) return; dock.DockFilter -= OnlyMe; dock.ItemUndocked -= TakenHold; dock.InteractionFilter -= NotOthers; if (blade) blade.InteractionFilter -= NotOthers; }
 
         /// <summary>Whose sheath this is just now: whoever wears it, also in a bag they wear, or else holds it. Null if it lies about or hangs on a rack.</summary>
         public PlayerController Owner
@@ -71,11 +71,19 @@ namespace Township.Sheaths
         }
 
         // the game keeps others from what you wear, but does not know that a weapon in a worn or held sheath is yours too
-        void NotOthers(Interactor hand, Interactable what, ref bool result)
+        void NotOthers(Interactor hand, Interactable what, ref bool result) { if (result && Refuses(hand, what)) result = false; }
+
+        bool Refuses(Interactor hand, Interactable what)
         {
-            if (!result || !hand || what.Interactors.Contains(hand)) return; // one who is still putting a blade in may take it back
-            var owner = Owner; var who = hand.Controller ? hand.Controller.PlayerController : null; if (owner && who && who != owner) result = false;
+            if (!dock || !hand || !what || what != dock && what != Blade || what.Interactors.Contains(hand)) return false; // one who is still putting a blade in may take it back
+            var owner = Owner; var who = hand.Controller ? hand.Controller.PlayerController : null; return owner && who && who != owner;
         }
+
+        static readonly List<Sheath> all = new List<Sheath>();
+        /// <summary>Whether there are any sheaths at all.</summary>
+        public static bool Any => all.Count > 0;
+        /// <summary>Whether this hand may not take this, as it is in a sheath that somebody else wears or holds.</summary>
+        public static bool Refused(Interactor hand, Interactable what) { foreach (var s in all) if (s && s.Refuses(hand, what)) return true; return false; }
 
         // no hand puts a weapon in the dock by itself, or it would snap in; and only what fits may rest there
         void OnlyMe(Interactor interactor, Pickup what, ref bool result) { if (interactor && !docking || FitOf(what, out _) == null) result = false; }

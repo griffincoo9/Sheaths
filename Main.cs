@@ -10,9 +10,9 @@ using Alta.Networking;
 using MelonLoader;
 using UnityEngine;
 
-[assembly: MelonInfo(typeof(Township.Sheaths.SheathMod), "Sheaths", "1.1.7", "ATT modder")]
+[assembly: MelonInfo(typeof(Township.Sheaths.SheathMod), "Sheaths", "1.1.8", "ATT modder")]
 [assembly: MelonGame("Alta", "A Township Tale")]
-[assembly: AssemblyVersion("1.1.7.0")]
+[assembly: AssemblyVersion("1.1.8.0")]
 
 namespace Township.Sheaths
 {
@@ -29,7 +29,7 @@ namespace Township.Sheaths
         public static void Start(HarmonyLib.Harmony h)
         {
             Pack pack; using (var s = typeof(SheathMod).Assembly.GetManifestResourceStream("sheaths")) pack = Pack.Open(s, !Server); SheathSound.Files = pack.sounds;
-            Sheaths.Register.Hook(h, pack); SheathDeck.Hook(h); if (!Server) Net.Listen(h);
+            Sheaths.Register.Hook(h, pack); SheathDeck.Hook(h); Guard.Hook(h); if (!Server) Net.Listen(h);
         }
 
         static SheathServer half;

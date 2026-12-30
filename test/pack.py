@@ -41,7 +41,7 @@ def mesh(t,label):
         for v in get(3): W('4f',*v)
     for v in get(4) if 4 in has else [(0,0)]*n: W('2f',*v[:2])
     W('i',len(ix)//2); out.extend(ix); assert max(struct.unpack('<%dH'%(len(ix)//2),ix))<n; return n,has
-order=['Short Sword Sheath','Longsword Sheath','Dagger Sheath','Katana Sheath','Large Sword Sheath','Custom Katana Sheath']
+order=['Short Sword Sheath','Longsword Sheath','Dagger Sheath','Katana Sheath','Large Sword Sheath','Custom Katana Sheath','Rapier Sheath']
 # the materials only sheaths have
 own=sorted(glob.glob(RES+'PhysicalMaterial/Sheaths/*.asset')); W('i',len(own))
 for f in own:

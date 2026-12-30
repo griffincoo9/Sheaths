@@ -1,11 +1,11 @@
-Sheaths 1.1.10 for the regular game
+Sheaths 1.1.11 for the regular game
 ===================================
-Sheaths for the Short Sword, Longsword, Dagger and Katana. Slide the weapon in at the mouth, push it home, pull to draw.
+Sheaths for the Short Sword, Longsword, Dagger, Katana and Rapier. Slide the weapon in at the mouth, push it home, pull to draw.
 Crafted on the crafting deck; the pages are in the crafting book.
 
 - Sheaths.dll goes in Mods of the game AND of the server. Everybody who joins that server needs it.
 - On a server without it there are no sheaths.
-- From the server console: spawn <player> shortswordsheath (or longswordsheath, daggersheath, katanasheath).
+- From the server console: spawn <player> shortswordsheath (or longswordsheath, daggersheath, katanasheath, rapiersheath).
 - Large Sword and Custom Katana sheaths are inside too, and appear by themselves in a game that has those two swords.
 - The numbers in sheaths.bin are in saves: never change them. Without the mod, sheaths in a world cannot be loaded.
 
@@ -27,9 +27,18 @@ Version 1.1.8 (PC and server)
 
 Version 1.1.9
 - The Katana Sheath also takes a katana that was built from parts, not only the finished one.
-  Not yet tried on a headset.
 
 Version 1.1.10
 - The Longsword Sheath also helps while you hold it in your hand, the same way sheaths do in a slot. The others still work by hand alone.
 - Sheaths have weight: they trail the hand a little, longer ones more, and more with a weapon inside. A second hand makes them lighter. The numbers are in SheathHeft.cs.
-  On PC and Quest. Not yet tried in a headset.
+  On PC and Quest.
+
+Version 1.1.11
+- New: the Rapier Sheath, for the Rapier Blade. Dark leather, red leather bands and silver.
+  Its numbers are in saves, never change them: sheath 41810, item 21701, picture 29478, page 29821.
+- Eighteen blades of the mod Tales Untold go into the sheaths, in a game that has that mod.
+  Short Sword Sheath: Falchion, Leaf, Flame, Saw, Seax, Barbed, Twin, Rune, Estoc, Elucidator. Longsword Sheath: Dark Repulser. Katana Sheath: Sabre.
+  Dagger Sheath: Kris, Chisel, Swordbreaker, Stiletto, Ox-Tongue, Shiv.
+  The list is in TalesUntoldBlades.cs: numbers only, nothing of that mod is copied.
+- In the open half of the Longsword Sheath a blade no longer cuts.
+- The server AND everybody who joins need this version, on PC and Quest.

@@ -1,5 +1,5 @@
 using System; using System.Collections; using System.Collections.Generic; using System.IO; using System.Linq; using System.Reflection; using System.Text; using Alta; using Alta.Crafting; using Alta.Inventory; using Alta.Networking; using Alta.Pages; using HarmonyLib; using UnityEngine; using Township.Sheaths; using Object = UnityEngine.Object;
-public class SheathTry : MonoBehaviour
+public partial class SheathTry : MonoBehaviour
 {
     static StringBuilder log = new StringBuilder(); static void Say(string s) { log.AppendLine(s); File.WriteAllText("Out/try.txt", log.ToString()); }
     static void Check(bool ok, string what) => Say((ok ? "PASS " : "FAIL ") + what);
@@ -10,12 +10,13 @@ public class SheathTry : MonoBehaviour
     {
         Application.logMessageReceived += (m, s, t) => { if (t == LogType.Exception || t == LogType.Error) errors.Add(m.Split('\n')[0] + " @ " + string.Join(" < ", s.Split('\n').Take(4).ToArray())); };
         bool ok = true; try { Setup(); } catch (Exception e) { Check(false, "setup " + e); ok = false; }
-        yield return null; if (ok) { try { Lists(); } catch (Exception e) { Check(false, "lists " + e); } foreach (var s in Register.Prefabs) try { Thing(s); } catch (Exception e) { Check(false, s.name + " " + e); } yield return null; if (!All) yield return Safe(Slides()); if (!Bare) yield return Safe(Pictures()); }
+        yield return null; if (ok) { try { Lists(); } catch (Exception e) { Check(false, "lists " + e); } try { SkillLists(); } catch (Exception e) { Check(false, "skill lists " + e); } foreach (var s in Register.Prefabs) try { Thing(s); } catch (Exception e) { Check(false, s.name + " " + e); } if (Tales) try { Fits(); } catch (Exception e) { Check(false, "tales " + e); } yield return null; if (!All) yield return Safe(Slides()); if (!Bare) yield return Safe(Tales ? TalePictures() : Pictures()); }
         foreach (var g in errors.GroupBy(e => e).Take(12)) Say("error x" + g.Count() + ": " + g.Key); Say("done"); System.Diagnostics.Process.GetCurrentProcess().Kill(); Type.GetType("UnityEditor.EditorApplication, UnityEditor").GetMethod("Exit").Invoke(null, new object[] { 0 });
     }
     // one step after another, and an error ends it at once rather than leaving it hanging
     static IEnumerator Safe(IEnumerator top)
     {
+        Time.captureFramerate = 100; // as fast as it can go, but the same every time
         var stack = new Stack<IEnumerator>(); stack.Push(top); float end = Time.realtimeSinceStartup + 150;
         while (stack.Count > 0)
         {
@@ -37,6 +38,7 @@ public class SheathTry : MonoBehaviour
     static void Setup()
     {
         PrefabManager.PrepareSpawnSetups(); var map = Register.Map; Say("game prefabs here: " + map.Count);
+        if (Tales) StandIns(map);
         if (All) foreach (uint n in new uint[] { 52114, 64952 }) { var d = new GameObject("stand-in " + n); d.SetActive(false); var p = d.AddComponent<NetworkPrefab>(); S(p, "hash", (int)n); map[n] = p; }
         h.Patch(AccessTools.PropertyGetter(typeof(CommonPrefabs), "PouchItem"), prefix: new HarmonyMethod(typeof(SheathTry), nameof(Nothing)));
         h.Patch(AccessTools.PropertyGetter(typeof(Interactor), "Folder"), prefix: new HarmonyMethod(typeof(SheathTry), nameof(Folder)));
@@ -52,7 +54,7 @@ public class SheathTry : MonoBehaviour
 
     static void Lists()
     {
-        Check(Register.Prefabs.Count == (All ? 6 : 4), "added: " + string.Join(", ", Register.Prefabs.Select(p => p.name))); Check(Register.Without.Count == (All ? 0 : 2), "left out: " + string.Join(", ", Register.Without));
+        Check(Register.Prefabs.Count == (All ? 7 : 5), "added: " + string.Join(", ", Register.Prefabs.Select(p => p.name))); Check(Register.Without.Count == (All ? 0 : 2), "left out: " + string.Join(", ", Register.Without));
         if (!Bare) Check(SheathSound.Files.Length == 17 && SheathSound.Files.All(c => c && c.length > .05f) && SheathSound.Set("Draw").Length == 4, "17 sounds");
         foreach (var p in Register.Prefabs) { var i = p.GetComponent<Pickup>().Item; Check(PrefabManager.GetPrefab(p.Hash) == p && PrefabManager.GetPrefab(p.name.ToLower().Replace(" ", "")) == p && HashedGeneralValue<Item>.Get(i.Hash) == i && i.name == p.name && HashedGeneralValue<Glyph>.Get(i.Glyph.Hash) == i.Glyph && (Bare || i.Glyph.Sprite), p.name + " is found by number and by name; item " + i.Hash + (Bare ? "" : ", picture " + i.Glyph.Sprite.rect.width + " px at " + i.Glyph.Sprite.pixelsPerUnit)); }
         var donor = HashedGeneralValue<GenericCraftingRecipe>.All.First(r => r.name == "Standard Quiver Crafting Recipe"); var q = donor.Pieces.SelectMany(p => new[] { p.mesh.name }).Count(); Check(q == 9 && donor.Pieces.All(p => p.source), "the quiver's own recipe is untouched");
@@ -88,13 +90,13 @@ public class SheathTry : MonoBehaviour
     static bool Find(uint id, ref NetworkEntity __result) { __result = id == 7 ? now.sheath.Entity : id == 8 ? now.blade.Entity : null; return false; }
     static readonly MethodInfo ReadIt = AccessTools.Method(typeof(SheathServer), "Read");
     static bool Hear(byte[] b, PlayerController from) { var a = new object[] { new BinaryReader(new MemoryStream(b)), from, null }; return (bool)ReadIt.Invoke(null, a); }
-    static bool ToServer(byte[] body) { if (cut) return false; told++; var sv = sides[1]; wires.Add((Time.time + Lag, sv, () => { if (Hear(body, sv.other)) Pass(body, sides[2]); })); return false; }
+    static bool ToServer(Township.Sheaths.Say what, byte[] body) { if (cut) return false; told++; var sv = sides[1]; wires.Add((Time.time + Lag, sv, () => { if (Hear(body, sv.other)) Pass(body, sides[2]); })); return false; }
     static void Pass(byte[] body, params Side[] to) { foreach (var t in to) wires.Add((Time.time + Lag, t, () => Hear(body, null))); }
     static bool ToAll(byte[] body) { Pass(body, sides[0], sides[2]); return false; }
 
     static PlayerController Person(string n, bool local) { var g = new GameObject(n); g.SetActive(false); var p = g.AddComponent<DummyPlayerController>(); AccessTools.Property(typeof(PlayerController), "IsLocalPlayer").SetValue(p, local, null); var e = g.GetComponent<NetworkEntity>(); if (!e) e = g.AddComponent<NetworkEntity>(); AccessTools.Field(typeof(NetworkEntityBehaviour), "entity").SetValue(p, e); return p; }
     static Interactor Hand(PlayerController of, string n) { var g = new GameObject(n); g.transform.SetParent(of.transform, false); var c = g.AddComponent<Controller>(); AccessTools.Property(typeof(Controller), "PlayerController").SetValue(c, of, null); S(c, "gripPoint", g.transform); var i = g.AddComponent<Interactor>(); i.Controller = c; S(c, "interactor", i); var e = of.GetComponent<NetworkEntity>(); AccessTools.Field(typeof(ControllerExtension), "entity").SetValue(i, e); for (var y = c.GetType(); y != null; y = y.BaseType) { var f = y.GetField("entity", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly); if (f != null) f.SetValue(c, e); } return i; }
-    static void Take(Interactor i, Pickup p) { p.Interactors.Add(i); AccessTools.Property(typeof(Interactable), "IsInteractedWith").SetValue(p, true, null); p.LastPlayerInteractor = i.Controller.PlayerController; S(i, "interactingWith", p); }
+    static void Take(Interactor i, Pickup p) { p.Interactors.Add(i); AccessTools.Property(typeof(Interactable), "IsInteractedWith").SetValue(p, true, null); S(p, "lastPlayerInteractor", i.Controller.PlayerController); S(i, "interactingWith", p); }
     static void Drop(Interactor i, Pickup p) { p.Interactors.Remove(i); AccessTools.Property(typeof(Interactable), "IsInteractedWith").SetValue(p, p.Interactors.Count > 0, null); S(i, "interactingWith", null); }
     static readonly Vector3 Grip = new Vector3(0, .05f, 0);
     static Side Make(string name, bool server, uint sheath, uint sword)
@@ -173,11 +175,11 @@ public class SheathTry : MonoBehaviour
     // the help a sheath gives while it is in a slot, and only then
     static bool ownHand; static bool OwnHand(ref bool __result) { __result = ownHand; return false; }
     static readonly bool Heft = Environment.GetEnvironmentVariable("ATT_HEFT") == "1"; static readonly bool HandOnly = Environment.GetEnvironmentVariable("ATT_HAND") == "1"; // only the weight, or only the help, in the hand
-    static bool inSlot, hooked; static void Slot(ref bool __result) { if (inSlot) __result = true; }
+    static readonly bool Rapier = Environment.GetEnvironmentVariable("ATT_RAPIER") == "1"; /* only the rapier */ static bool inSlot, hooked; static void Slot(ref bool __result) { if (inSlot) __result = true; }
     IEnumerator InSlot()
     {
         if (!hooked) { hooked = true; new HarmonyLib.Harmony("sheath-slot").Patch(AccessTools.PropertyGetter(typeof(Sheath), "Worn"), postfix: new HarmonyMethod(typeof(SheathTry), nameof(Slot))); }
-        foreach (var (sheath, sword) in Heft ? new (uint, uint)[0] : HandOnly ? new[] { (SheathSlot.Long, 56124u) } : new[] { (54946u, 38566u), (25405u, 34994u), (SheathSlot.Long, 56124u) })
+        foreach (var (sheath, sword) in Heft ? new (uint, uint)[0] : HandOnly ? new[] { (SheathSlot.Long, 56124u) } : Rapier ? new[] { (41810u, 11332u) } : new[] { (54946u, 38566u), (25405u, 34994u), (SheathSlot.Long, 56124u) })
         {
             inSlot = false; wires.Clear(); cut = false; sides = null; sides = new[] { Make("player", false, sheath, sword), Make("server", true, sheath, sword), Make("watcher", false, sheath, sword) }; var a = sides[0]; bool byHand = sheath == SheathSlot.Long; string who = (byHand ? "sheath in the hand, " : "in a slot, ") + PrefabManager.GetPrefab(sword).name + ": ";
             foreach (var d in sides) { Take(d.hold, d.sheath); Take(d.sword, d.blade); } var fit = a.s.FitOf(a.blade, out var seat); float full = fit.depth; var tipIn = SheathPath.Mul(SheathPath.Inverse(seat), a.s.Path.At(full));
@@ -210,7 +212,7 @@ public class SheathTry : MonoBehaviour
         // the weight in the hand
         float dag = SheathHeft.Follow(.3f, 0, 1), sho = SheathHeft.Follow(.6f, 0, 1), lon = SheathHeft.Follow(.8f, 0, 1), full1 = SheathHeft.Follow(.6f, 5, 1), two = SheathHeft.Follow(.6f, 5, 2);
         Check(dag < .7f && dag > sho && sho > lon && lon > SheathHeft.Least && full1 < sho && two > full1, $"heavier ones follow more slowly: dagger {dag:F2}, short sword {sho:F2}, longsword {lon:F2}; with a sword in it {full1:F2}, in two hands {two:F2}");
-        foreach (var number in new[] { 40329u, 54946u, 53630u, 25405u })
+        foreach (var number in new[] { 40329u, 54946u, 53630u, 25405u, 41810u })
         {
             var side = Make("player", false, number, 38566u); side.Do(() =>
             {
@@ -231,7 +233,7 @@ public class SheathTry : MonoBehaviour
     IEnumerator Slides()
     {
         Physics.autoSimulation = false; Check(sides == null, "getting ready"); Exception bad = null;
-        foreach (var (sheath, sword, turned) in Heft || HandOnly ? new (uint, uint, bool)[0] : new[] { (54946u, 38566u, false), (54946u, 38566u, true), (25405u, 34994u, false) })
+        foreach (var (sheath, sword, turned) in OnlySkills || Heft || HandOnly ? new (uint, uint, bool)[0] : Rapier ? new[] { (41810u, 11332u, false), (41810u, 11332u, true) } : Tales ? tales.Where(x => TalesOf.Split(',').Any(n => x.name.StartsWith(n))).SelectMany(x => x.name.StartsWith("Falchion") ? new[] { (x.sheath, x.hash, false), (x.sheath, x.hash, true) } : new[] { (x.sheath, x.hash, false) }).Concat(TalesOf.Contains("Own") ? new[] { (40329u, 54482u, false), (SheathSlot.Long, 56124u, false) } : new (uint, uint, bool)[0]).ToArray() : new[] { (54946u, 38566u, false), (54946u, 38566u, true), (25405u, 34994u, false) })
         {
             try { sides = null; var three = new[] { Make("player", false, sheath, sword), Make("server", true, sheath, sword), Make("watcher", false, sheath, sword) }; sides = three; wires.Clear(); told = 0; cut = false; } catch (Exception e) { bad = e; } if (bad != null) { Check(false, "sides " + bad); yield break; }
             var a = sides[0]; string who = PrefabManager.GetPrefab(sword).name + (turned ? " turned round" : "") + ": "; Debug.Log("== " + who); Take(a.hold, a.sheath); Take(sides[1].hold, sides[1].sheath); Take(sides[2].hold, sides[2].sheath); foreach (var d in sides) Take(d.sword, d.blade);
@@ -239,7 +241,7 @@ public class SheathTry : MonoBehaviour
             if (turned) { var tip = SheathPath.Mul(SheathPath.Inverse(seat), a.s.Path.At(full)); seat = SheathPath.Mul(seat, SheathPath.Mul(SheathPath.Mul(tip, new Pose(Vector3.zero, Quaternion.Euler(0, 180, 0))), SheathPath.Inverse(tip))); }
             Pose Deep(float depth) => a.s.Path.Weapon(seat, full, depth);
             hand = Deep(-.12f); yield return Steps(.15f, null); Check(sides.All(d => !d.s.IsSliding), who + "nothing happens above the mouth");
-            yield return Steps(.2f, k => hand = Deep(Mathf.Lerp(-.12f, .1f, k))); yield return Steps(.3f, null); Check(sides.All(d => d.s.IsSliding && !d.s.Slide.Locked) && Same(.004f), who + "goes in for everybody: " + Now); if (!a.s.IsSliding) { a.s.FitOf(a.blade, out var q); a.s.Aim(a.blade, fit, q, out float x1, out float x2, out float x3, out float x4); Say($"   depth {x1:F3} miss {x2:F3} angle {x3:F0} roll {x4:F0}; held {a.sheath.IsInteractedWith} {a.blade.IsInteractedWith}; right hand holds {(a.me.RightController.Interactor ? "" + a.me.RightController.Interactor.InteractingWith : "no interactor")}; dock {a.blade.Dock}; child {a.blade.IsCraftedChild}; sheath at {a.sheath.transform.position}"); }
+            yield return Steps(.2f, k => hand = Deep(Mathf.Lerp(-.12f, .1f, k))); yield return Steps(.3f, null); Check(sides.All(d => d.s.IsSliding && (!d.s.Slide.Locked || sheath == SheathSlot.Long)) && Same(.004f), who + "goes in for everybody: " + Now); if (!a.s.IsSliding) { a.s.FitOf(a.blade, out var q); a.s.Aim(a.blade, fit, q, out float x1, out float x2, out float x3, out float x4); Say($"   depth {x1:F3} miss {x2:F3} angle {x3:F0} roll {x4:F0}; held {a.sheath.IsInteractedWith} {a.blade.IsInteractedWith}; right hand holds {(a.me.RightController.Interactor ? "" + a.me.RightController.Interactor.InteractingWith : "no interactor")}; dock {a.blade.Dock}; child {a.blade.IsCraftedChild}; sheath at {a.sheath.transform.position}"); }
             yield return Steps(.35f, k => hand = Deep(Mathf.Lerp(.1f, full + .02f, k))); yield return Steps(.3f, null); Check(sides.All(d => d.s.IsSliding && d.s.Slide.Locked) && Same(), who + "clicks home for everybody: " + Now); Check(sides[1].blade.transform.parent != sides[1].sheath.transform && sides.All(d => Sharp(d) < sharp), who + "the edge does not cut inside, and the server hangs nothing under the sheath: " + sharp + " solid before, now " + string.Join(",", sides.Select(Sharp)) + "; server's blade is under " + (sides[1].blade.transform.parent ? sides[1].blade.transform.parent.name : "nothing"));
             a.Do(() => Check(!Hear((byte[])AccessTools.Method(typeof(Sheath), "News").Invoke(a.s, new object[] { Sheath.Act.Out }), null) && a.s.IsSliding, who + "nobody can pull it out of the player's own hands"));
             sides[1].Do(() => Check(!Hear((byte[])AccessTools.Method(typeof(Sheath), "News").Invoke(sides[1].s, new object[] { Sheath.Act.Out }), sides[1].thief.Controller.PlayerController) && sides[1].s.IsSliding, who + "the server does not believe a player who holds neither"));
@@ -251,12 +253,12 @@ public class SheathTry : MonoBehaviour
             // both dropped, half in
             yield return Steps(.2f, k => hand = Deep(Mathf.Lerp(-.12f, .1f, k))); yield return Steps(.25f, k => hand = Deep(Mathf.Lerp(.1f, full * .5f, k))); yield return Steps(.2f, null); Check(sides.All(d => d.s.IsSliding), who + "half in: " + Now); try { Thief(who, false); } catch (Exception e) { bad = e; } if (bad != null) { Check(false, "thief " + bad); yield break; } Let(true, true); yield return Steps(1.1f, null); Check(sides.All(d => d.blade.Dock == d.s.Dock) && Same(), who + "both dropped, it slides home by itself: " + Now);
             // taken out and dropped when barely in
-            foreach (var d in sides) d.Do(() => Take(d.hold, d.sheath)); hand = Deep(full); Grab(); yield return Steps(.25f, null); yield return Steps(.4f, k => hand = Deep(Mathf.Lerp(full, .12f, k))); yield return Steps(.15f, null); Let(true, true); yield return Steps(.8f, null); Check(sides.All(d => !d.blade.Dock && !d.s.IsSliding && !d.blade.Rigidbody.isKinematic) && Synced(sides[1]), who + "both dropped when barely in, it falls out: " + Now);
+            foreach (var d in sides) d.Do(() => Take(d.hold, d.sheath)); hand = Deep(full); Grab(); yield return Steps(.25f, null); yield return Steps(.4f, k => hand = Deep(Mathf.Lerp(full, full > .5f ? .12f : .06f, k))); yield return Steps(.15f, null); Let(true, true); yield return Steps(.8f, null); Check(sides.All(d => !d.blade.Dock && !d.s.IsSliding && !d.blade.Rigidbody.isKinematic) && Synced(sides[1]), who + "both dropped when barely in, it falls out: " + Now);
             // the player's game goes quiet
             foreach (var d in sides) d.Do(() => { Take(d.hold, d.sheath); Take(d.sword, d.blade); }); yield return Steps(.4f, null); yield return Steps(.2f, k => hand = Deep(Mathf.Lerp(-.12f, .1f, k))); yield return Steps(.2f, null); bool was = sides.All(d => d.s.IsSliding); cut = true; yield return Steps(3.4f, null); Check(was && !sides[1].s.IsSliding && Synced(sides[1]) && !sides[2].s.IsSliding, who + "if the player's game goes quiet the others let the blade go: " + Now); cut = false; Say("   messages sent: " + before + " to go in, home and out again");
             foreach (var d in sides) { d.Do(() => { Object.DestroyImmediate(d.blade.gameObject); Object.DestroyImmediate(d.sheath.gameObject); }); }
         }
-        yield return InSlot();
+        if (Environment.GetEnvironmentVariable("ATT_SKILLS") != "0") yield return Skills(); if (!Tales) yield return InSlot();
         NetworkSceneManager.IsServer = false; Cur.SetValue(null, null);
     }
 
@@ -272,7 +274,7 @@ public class SheathTry : MonoBehaviour
         }
         var g = 0; foreach (var r in Register.Recipes) { foreach (var p in r.Pieces) { var m = new GameObject("piece"); m.transform.position = new Vector3(g * .55f, -2.6f, 0) + Quaternion.Euler(-90, 0, 0) * p.position.position; m.transform.rotation = Quaternion.Euler(-90, 0, 0) * p.position.rotation; m.AddComponent<MeshFilter>().sharedMesh = p.mesh; m.AddComponent<MeshRenderer>().sharedMaterial = PrefabManager.GetPrefab(r.ResultHash).GetComponent<GenericCraftingResult>().Parts[(int)p.resultHash].PhysicalMaterial.GetNonAtlasedNonDeformingMaterial(0); }
             var k = new GameObject("glyph").AddComponent<SpriteRenderer>(); k.sprite = PrefabManager.GetPrefab(r.ResultHash).GetComponent<Pickup>().Item.Glyph.Sprite; k.transform.position = new Vector3(g * .45f, -4.4f, 0); k.transform.localScale = Vector3.one * (.4f / k.sprite.bounds.size.y); k.color = Color.black; g++; }
-        yield return null; yield return null; Shot("worn", new Vector3((n - 1) * .21f, -.2f, -2.9f), new Vector3((n - 1) * .21f, -.2f, 0)); Shot("deck", new Vector3((n - 1) * .27f, -2.6f, -2.6f), new Vector3((n - 1) * .27f, -2.6f, 0)); Shot("glyphs", new Vector3((n - 1) * .22f, -4.4f, -2.4f), new Vector3((n - 1) * .22f, -4.4f, 0)); Say("pictures made");
+        yield return SkillPictures(); yield return null; yield return null; Shot("worn", new Vector3((n - 1) * .21f, -.2f, -2.9f), new Vector3((n - 1) * .21f, -.2f, 0)); Shot("deck", new Vector3((n - 1) * .27f, -2.6f, -2.6f), new Vector3((n - 1) * .27f, -2.6f, 0)); Shot("glyphs", new Vector3((n - 1) * .22f, -4.4f, -2.4f), new Vector3((n - 1) * .22f, -4.4f, 0)); Say("pictures made");
     }
     static void Shot(string name, Vector3 from, Vector3 to) { var c = new GameObject("cam").AddComponent<Camera>(); c.transform.position = from; c.transform.LookAt(to); c.fieldOfView = 38; c.nearClipPlane = .05f; c.clearFlags = CameraClearFlags.SolidColor; c.backgroundColor = new Color(.62f, .68f, .72f); var rt = new RenderTexture(1500, 900, 24) { antiAliasing = 4 }; c.targetTexture = rt; c.Render(); RenderTexture.active = rt; var t = new Texture2D(1500, 900, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, 1500, 900), 0, 0); t.Apply(); File.WriteAllBytes("Out/" + name + (All ? "_all" : "") + ".png", t.EncodeToPNG()); RenderTexture.active = null; Object.DestroyImmediate(c.gameObject); }
 }

@@ -24,7 +24,7 @@ namespace Township.Sheaths
         /// <summary>A step on the crafting deck.</summary>
         public class Step { public Pose at; public int mesh, level, hash; public string source; public float health, chisel; public Pose[] nails; }
         /// <summary>A blade that goes in: which, where it sits all the way in, and how deep that is.</summary>
-        public class Fit { public uint prefab; public Vector3 position; public Quaternion rotation; public float depth; }
+        public class Fit { public uint prefab; public Vector3 position; public Quaternion rotation; public float depth; /* how far to the side of the middle the point is, where that matters */ public float tip; }
         /// <summary>One sheath.</summary>
         public class One
         {
@@ -68,6 +68,7 @@ namespace Township.Sheaths
                 var whole = System.Array.Find(s.fits, f => f.prefab == Katana); if (whole == null || System.Array.Exists(s.fits, f => f.prefab == ForgedKatana)) continue;
                 var all2 = new List<Fit>(s.fits) { new Fit { prefab = ForgedKatana, position = whole.position, rotation = whole.rotation * Quaternion.Euler(-90, 0, 0), depth = whole.depth } }; s.fits = all2.ToArray();
             }
+            foreach (var s in p.sheaths) s.fits = TalesUntoldBlades.With(s.prefab, s.fits);
             if (!heard) p.sounds = new Clip[0]; return p;
         }
 

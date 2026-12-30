@@ -148,7 +148,7 @@ namespace Township.Sheaths
                 if (!c || !c.enabled || c.isTrigger) continue;
                 // what lies inside the sheath must not cut or knock; the handle stays, to be held by
                 var inside = seat.position + seat.rotation * blade.transform.InverseTransformPoint(Middle(c));
-                if (inside.y < -0.03f) { edges.Add(c); c.enabled = false; }
+                if (inside.y < open - 0.03f) { edges.Add(c); c.enabled = false; } // the open half of a sheath counts as inside too
             }
             Ignore(blade, true);
         }
@@ -406,6 +406,7 @@ namespace Township.Sheaths
             var now = new Pose(transform.InverseTransformPoint(weapon.transform.position), Quaternion.Inverse(transform.rotation) * weapon.transform.rotation);
             var tipIn = SheathPath.Mul(SheathPath.Inverse(seated), path.At(how.depth)); var tip = SheathPath.Mul(now, tipIn);
             depth = -tip.position.y; var there = path.At(Mathf.Max(0, depth)); var off = Quaternion.Inverse(there.rotation) * (tip.position - there.position); off.y = 0; miss = off.magnitude;
+            if (how.tip != 0) { off = Quaternion.Inverse(there.rotation) * (tip.position + tip.rotation * new Vector3(how.tip, 0, 0) - there.position); off.y = 0; miss = Mathf.Min(miss, off.magnitude); } // the point itself in the middle of the mouth will do
             angle = Vector3.Angle(tip.rotation * Vector3.down, there.rotation * Vector3.down);
             roll = Vector3.SignedAngle(there.rotation * Vector3.right, Vector3.ProjectOnPlane(tip.rotation * Vector3.right, there.rotation * Vector3.down), there.rotation * Vector3.down);
         }

@@ -29,7 +29,7 @@ namespace Township.Sheaths
         /// <summary>The ones left out, because the game has no blade for them.</summary>
         public static readonly List<string> Without = new List<string>();
 
-        static Pack pack; static bool done; static GameObject shelf; static PickupDockSettings rest;
+        static Pack pack; static bool done; static GameObject shelf; static JointSlot charms; static PickupDockSettings rest;
 
         /// <summary>Waits for the game to gather its own prefabs, and adds these right after.</summary>
         public static void Hook(HarmonyLib.Harmony h, Pack with) { pack = with; SheathMod.Try("the game's loading", () => h.Patch(AccessTools.Method(typeof(PrefabManager), nameof(PrefabManager.PrepareSpawnSetups)), postfix: new HarmonyMethod(typeof(Register), nameof(Add)) { priority = Priority.First })); }
@@ -47,6 +47,7 @@ namespace Township.Sheaths
                 done = true; MelonLogger.Msg($"Sheaths: the quiver is there, among {map.Count} things.");
                 if (Crumbs.Died(out var where)) { MelonLogger.Error("Sheaths: the last time, the game stopped while this was making the sheaths, at: " + where + ". They are left out, so that the game can be played. Delete " + Crumbs.Path + " to try again."); return; }
                 shelf = new GameObject("[Sheaths] prefabs") { hideFlags = HideFlags.HideInHierarchy }; shelf.SetActive(false); Object.DontDestroyOnLoad(shelf);
+                Crumbs.At("the bag's place for medallions"); charms = SheathCharms.Find(); if (!charms) MelonLogger.Warning("Sheaths: the game's bag has no place for medallions, so the sheaths have none either.");
                 foreach (var s in pack.sheaths)
                 {
                     if (!s.fits.Any(f => Prefab(f.prefab))) { Without.Add(s.name); continue; }
@@ -63,7 +64,7 @@ namespace Township.Sheaths
 
         // the Quest game may not have everything in its list yet when another mod or the menu first asks for something
 // on the Quest, PrefabManager.Exists and GetPrefab both throw for a number that is not there. Asking also makes the game fill its list
-        static NetworkPrefab Prefab(uint number) { var map = Map; try { if (map != null && map.TryGetValue(number, out var p) && p) return p; p = PrefabManager.GetPrefab(number); return p ? p : null; } catch (Exception) { return null; } }
+        internal static NetworkPrefab Prefab(uint number) { var map = Map; try { if (map != null && map.TryGetValue(number, out var p) && p) return p; p = PrefabManager.GetPrefab(number); return p ? p : null; } catch (Exception) { return null; } }
 
         static void Wait(Il2CppSystem.Collections.Generic.Dictionary<uint, NetworkPrefab> map)
         {
@@ -198,6 +199,7 @@ namespace Township.Sheaths
             }).ToArray();
             Crumbs.At(s.name + ": network"); g.GetComponent<Rigidbody>().mass = s.weight * SheathHeft.Solid;
             var net = g.GetComponent<NetworkPrefab>(); net.hash = (int)s.prefab; net.canBeSpawnedThroughCommand = true; var kept = net.Embedded; for (int i = kept.Count - 1; i >= 0; i--) if (!kept[i]) kept.RemoveAt(i); if (kept.Count != 1) throw new Exception("the quiver has other parts than it had: " + kept.Count); foreach (var p in made.Select(p => p.GetComponent<NetworkEntity>()).OrderBy(e => e.embeddedId)) { if (p.embeddedId != kept.Count) throw new Exception("its parts are out of order"); kept.Add(p); }
+            Crumbs.At(s.name + ": places for medallions"); if (charms) SheathCharms.Add(g, s, charms, kept, dock, result);
             foreach (var c in g.GetComponentsInChildren<NetworkEntity>(true)) Tidy(c);
             Crumbs.At(s.name + ": behaviour"); g.AddComponent<SheathHost>();
         }

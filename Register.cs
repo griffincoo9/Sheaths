@@ -29,7 +29,7 @@ namespace Township.Sheaths
         /// <summary>The ones left out, because the game has no blade for them.</summary>
         public static readonly List<string> Without = new List<string>();
 
-        static Pack pack; static bool done; static GameObject shelf; static PickupDockSettings rest;
+        static Pack pack; static bool done; static GameObject shelf; static JointSlot charms; static PickupDockSettings rest;
 
         /// <summary>Waits for the game to gather its own prefabs, and adds these right after.</summary>
         public static void Hook(HarmonyLib.Harmony h, Pack with) { pack = with; h.Patch(AccessTools.Method(typeof(PrefabManager), nameof(PrefabManager.PrepareSpawnSetups)), postfix: new HarmonyMethod(typeof(Register), nameof(Add)) { priority = Priority.First }); }
@@ -41,6 +41,7 @@ namespace Township.Sheaths
             {
                 var quiver = map.Values.FirstOrDefault(p => p && p.name == "Quiver"); if (!quiver) { MelonLogger.Error("Sheaths: the game has no quiver to make them from."); return; }
                 shelf = new GameObject("[Sheaths] prefabs") { hideFlags = HideFlags.HideInHierarchy }; shelf.SetActive(false); Object.DontDestroyOnLoad(shelf);
+                charms = SheathCharms.Find(map.Values); if (!charms) MelonLogger.Warning("Sheaths: the game's bag has no place for medallions, so the sheaths have none either.");
                 foreach (var s in pack.sheaths)
                 {
                     if (!s.fits.Any(f => map.ContainsKey(f.prefab))) { Without.Add(s.name); continue; }
@@ -163,6 +164,7 @@ namespace Township.Sheaths
             g.GetComponent<Rigidbody>().mass = s.weight * SheathHeft.Solid;
             var net = g.GetComponent<NetworkPrefab>(); Set(net, "hash", (int)s.prefab); Set(net, "canBeSpawnedThroughCommand", true); var kept = net.Embedded; kept.RemoveAll(e => !e); if (kept.Count != 1) throw new Exception("the quiver has other parts than it had: " + kept.Count); foreach (var p in made.Select(p => p.GetComponent<NetworkEntity>()).OrderBy(e => (int)Get(e, "embeddedId"))) { if ((int)Get(p, "embeddedId") != kept.Count) throw new Exception("its parts are out of order"); kept.Add(p); }
             foreach (var c in g.GetComponentsInChildren<MonoBehaviour>(true)) Tidy(c);
+            if (charms) SheathCharms.Add(g, s, charms, kept); // where a bag's medallions go
             g.AddComponent<Sheath>();
         }
 
@@ -193,10 +195,10 @@ namespace Township.Sheaths
         // ---------------------------------------------------------------- small things
 
         static object Copy(object o) => AccessTools.Method(typeof(object), "MemberwiseClone").Invoke(o, null);
-        static object Get(object on, string field) => (AccessTools.Field(on.GetType(), field) ?? throw new Exception($"{on.GetType().Name} has no {field}")).GetValue(on);
+        internal static object Get(object on, string field) => (AccessTools.Field(on.GetType(), field) ?? throw new Exception($"{on.GetType().Name} has no {field}")).GetValue(on);
 
         // sets a field whatever kind of number or list it is; nothing becomes an empty list where there was one
-        static void Set(object on, string field, object to)
+        internal static void Set(object on, string field, object to)
         {
             var f = AccessTools.Field(on.GetType(), field) ?? throw new Exception($"{on.GetType().Name} has no {field}"); var t = f.FieldType;
             if (to == null && t.IsArray) to = Array.CreateInstance(t.GetElementType(), 0); else if (to == null && t.IsGenericType && typeof(IList).IsAssignableFrom(t)) to = Activator.CreateInstance(t);

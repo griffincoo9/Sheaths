@@ -1,4 +1,4 @@
-Sheaths 1.1.11 for the Quest game
+Sheaths 1.1.12 for the Quest game
 =================================
 The same sheaths as the PC mod, for A Township Tale on a Quest with LemonLoader.
 
@@ -33,4 +33,11 @@ Version 1.1.11
   Dagger Sheath: Kris, Chisel, Swordbreaker, Stiletto, Ox-Tongue, Shiv.
   The list is in TalesUntoldBlades.cs: numbers only, nothing of that mod is copied.
 - In the open half of the Longsword Sheath a blade no longer cuts.
+- The server AND everybody who joins need this version, on PC and Quest.
+
+Version 1.1.12
+- Every sheath has two places for bag medallions, one on each face just under the mouth: the bag's own kind of slot, so whatever goes on a bag there goes on here.
+  Hold the sheath in one hand and the medallion to it with the other, let go of the medallion, and hammer its two nails in.
+- With a medallion on, a sheath cannot be taken apart on the crafting deck. Sheaths from older versions get the places too.
+- The numbers of the places (31454 and 31455) are in saves, never change them. See SheathCharms.cs.
 - The server AND everybody who joins need this version, on PC and Quest.

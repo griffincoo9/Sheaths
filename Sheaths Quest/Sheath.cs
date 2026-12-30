@@ -455,12 +455,12 @@ namespace Township.Sheaths
     {
         /// <summary>For the game.</summary>
         public SheathHost(System.IntPtr at) : base(at) { }
-        Sheath it;
+        Sheath it; SheathCharms charms;
         /// <summary>The sheath itself.</summary>
         [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp] public Sheath It => it;
-        void Awake() { it = new Sheath(this); it.Awake(); }
-        void OnDestroy() { it?.OnDestroy(); it = null; }
+        void Awake() { it = new Sheath(this); it.Awake(); charms = SheathCharms.On(this); }
+        void OnDestroy() { it?.OnDestroy(); it = null; charms?.Off(); charms = null; }
         void FixedUpdate() { it?.FixedUpdate(); }
-        void LateUpdate() { it?.LateUpdate(); }
+        void LateUpdate() { it?.LateUpdate(); charms?.Tick(); }
     }
 }

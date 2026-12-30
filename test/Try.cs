@@ -10,7 +10,7 @@ public partial class SheathTry : MonoBehaviour
     {
         Application.logMessageReceived += (m, s, t) => { if (t == LogType.Exception || t == LogType.Error) errors.Add(m.Split('\n')[0] + " @ " + string.Join(" < ", s.Split('\n').Take(4).ToArray())); };
         bool ok = true; try { Setup(); } catch (Exception e) { Check(false, "setup " + e); ok = false; }
-        yield return null; if (ok) { try { Lists(); } catch (Exception e) { Check(false, "lists " + e); } try { SkillLists(); } catch (Exception e) { Check(false, "skill lists " + e); } foreach (var s in Register.Prefabs) try { Thing(s); } catch (Exception e) { Check(false, s.name + " " + e); } if (Tales) try { Fits(); } catch (Exception e) { Check(false, "tales " + e); } yield return null; if (!All) yield return Safe(Slides()); if (!Bare) yield return Safe(Tales ? TalePictures() : Pictures()); }
+        yield return null; if (ok) { try { Lists(); } catch (Exception e) { Check(false, "lists " + e); } try { SkillLists(); } catch (Exception e) { Check(false, "skill lists " + e); } foreach (var s in Register.Prefabs) try { Thing(s); } catch (Exception e) { Check(false, s.name + " " + e); } if (Tales) try { Fits(); } catch (Exception e) { Check(false, "tales " + e); } yield return null; if (CharmsOnly) yield return Safe(Charms()); else { if (!All) yield return Safe(Slides()); if (!Bare) yield return Safe(Tales ? TalePictures() : Pictures()); } }
         foreach (var g in errors.GroupBy(e => e).Take(12)) Say("error x" + g.Count() + ": " + g.Key); Say("done"); System.Diagnostics.Process.GetCurrentProcess().Kill(); Type.GetType("UnityEditor.EditorApplication, UnityEditor").GetMethod("Exit").Invoke(null, new object[] { 0 });
     }
     // one step after another, and an error ends it at once rather than leaving it hanging
@@ -37,7 +37,9 @@ public partial class SheathTry : MonoBehaviour
     static HarmonyLib.Harmony h = new HarmonyLib.Harmony("try");
     static void Setup()
     {
-        PrefabManager.PrepareSpawnSetups(); var map = Register.Map; Say("game prefabs here: " + map.Count);
+        if (!Bare) { AccessTools.Field(typeof(ApplicationManager), "needsToCache").SetValue(null, false); AccessTools.Field(typeof(ApplicationManager), "isHeadless").SetValue(null, false); } // a run without a window counts as a server otherwise
+        if (!Bare) h.Patch(AccessTools.Method(typeof(PrefabManager), "RemoveAllMaterialsAndMeshesOnPrefabs"), prefix: new HarmonyMethod(typeof(SheathTry), nameof(Skip))); // it thinks that a run without a window is a server
+        PrefabManager.PrepareSpawnSetups(); var map = Register.Map; if (CharmsOnly) Meshes("before"); Say("game prefabs here: " + map.Count);
         if (Tales) StandIns(map);
         if (All) foreach (uint n in new uint[] { 52114, 64952 }) { var d = new GameObject("stand-in " + n); d.SetActive(false); var p = d.AddComponent<NetworkPrefab>(); S(p, "hash", (int)n); map[n] = p; }
         h.Patch(AccessTools.PropertyGetter(typeof(CommonPrefabs), "PouchItem"), prefix: new HarmonyMethod(typeof(SheathTry), nameof(Nothing)));
@@ -46,7 +48,7 @@ public partial class SheathTry : MonoBehaviour
         if (Bare) h.Patch(AccessTools.PropertyGetter(typeof(ApplicationManager), "IsHeadless"), prefix: new HarmonyMethod(typeof(SheathTry), nameof(Yes)));
         Check(SheathMod.Server == Bare, "knows that it is " + (Bare ? "a server without a screen" : "a game with a screen"));
         new HarmonyLib.Harmony("own-hand").Patch(AccessTools.PropertyGetter(typeof(Interactor), "IsLocal"), prefix: new HarmonyMethod(typeof(SheathTry), nameof(OwnHand))); // before anything that asks is compiled, or it keeps the real answer
-        SheathMod.Start(h); SheathMod.Serve(); PrefabManager.PrepareSpawnSetups();
+        SheathMod.Start(h); SheathMod.Serve(); PrefabManager.PrepareSpawnSetups(); if (CharmsOnly) Meshes("after");
         h.Patch(AccessTools.PropertyGetter(typeof(BeastVoice), "Loudness"), prefix: new HarmonyMethod(typeof(SheathTry), nameof(Quiet))); h.Patch(AccessTools.Method(typeof(BeastVoice), "Ears"), prefix: new HarmonyMethod(typeof(SheathTry), nameof(Skip)));
         h.Patch(AccessTools.Method(typeof(SheathServer), "Entity"), prefix: new HarmonyMethod(typeof(SheathTry), nameof(Find))); h.Patch(AccessTools.Method(typeof(SheathServer), "All"), prefix: new HarmonyMethod(typeof(SheathTry), nameof(ToAll))); h.Patch(AccessTools.Method(typeof(Net), "Tell", new[] { typeof(Township.Sheaths.Say), typeof(byte[]) }), prefix: new HarmonyMethod(typeof(SheathTry), nameof(ToServer)));
     }
@@ -72,10 +74,10 @@ public partial class SheathTry : MonoBehaviour
 
     static void Thing(NetworkPrefab p)
     {
-        var o = Instantiate(p); var s = o.GetComponent<Sheath>(); var pick = o.GetComponent<Pickup>(); var it = Register.Known[p.Hash]; var dock = s.Dock; var parts = o.GetComponentsInChildren<PhysicalMaterialPart>(true); var skins = o.GetComponentsInChildren<Renderer>(true); var result = o.GetComponent<GenericCraftingResult>();
+        var o = Instantiate(p); var s = o.GetComponent<Sheath>(); var pick = o.GetComponent<Pickup>(); var it = Register.Known[p.Hash]; var dock = s.Dock; var parts = o.GetComponentsInChildren<PhysicalMaterialPart>(true); var skins = o.GetComponentsInChildren<Renderer>(true).Where(r => !r.GetComponentInParent<Alta.Crafting.JointSlot>()).ToArray(); var lights = o.GetComponentsInChildren<Alta.Crafting.JointSlot>(true).Select(j => j.Glow ? j.Glow.GetComponentInChildren<Renderer>(true) : null).ToArray(); Check(lights.Length == 2 && Bare ? lights.All(r => r) : lights.All(r => r && r.transform.IsChildOf(o.transform) && r.GetComponent<MeshFilter>().sharedMesh && r.sharedMaterial && !r.gameObject.activeSelf), p.name + ": two circles to light up, dark for now " + string.Join(" | ", o.GetComponentsInChildren<Alta.Crafting.JointSlot>(true).Select(j => { var r = j.Glow ? j.Glow.GetComponentInChildren<Renderer>(true) : null; return !j.Glow ? "no glow" : !r ? "no renderer under " + j.Glow.name + " " + string.Join(",", j.Glow.GetComponentsInChildren<Component>(true).Select(c => c ? c.GetType().Name : "missing")) : r.name + " under " + r.transform.parent.name + " mesh " + (r.GetComponent<MeshFilter>()?.sharedMesh?.name ?? "none") + " mat " + (r.sharedMaterial ? r.sharedMaterial.name : "none") + " on " + r.gameObject.activeSelf + " inside " + r.transform.IsChildOf(o.transform); }))); var result = o.GetComponent<GenericCraftingResult>();
         Check(s.enabled && dock && dock.OverridePositioning != null && dock.SnapPoint.name == "Rest" && (dock.SnapPoint.position - o.transform.position).magnitude < .0001f, p.name + ": wakes up, and a weapon rests with its mouth where the sheath's is");
         Check(parts.Length == it.pieces.Length && parts.All(x => x.PhysicalMaterial) && skins.All(r => Bare ? !r.enabled : r.sharedMaterial && r.enabled && r.GetComponent<MeshFilter>().sharedMesh) && result.Parts.Count == parts.Length && result.Parts.Values.All(x => x && x.transform.IsChildOf(o.transform)), p.name + ": " + parts.Length + " parts: " + string.Join(", ", parts.Select(x => x.name + "=" + x.PhysicalMaterial.name)));
-        Check(pick.Colliders.Count == it.solids.Length && pick.Colliders.All(c => c) && ((GrabPoint[])F(pick, "grabPoints")).Length == 2 && o.Embedded.Count == parts.Length + 1 && o.Embedded.Select(e => e.EmbeddedId).SequenceEqual(Enumerable.Range(0, parts.Length + 1)), p.name + ": " + pick.Colliders.Count + " colliders, 2 grips, " + o.Embedded.Count + " numbered parts; lod " + string.Join("/", o.GetComponent<LODGroup>().GetLODs().Select(l => l.renderers.Length)));
+        Check(pick.Colliders.Count == it.solids.Length && pick.Colliders.All(c => c) && ((GrabPoint[])F(pick, "grabPoints")).Length == 2 && o.Embedded.Count == parts.Length + 3 && o.Embedded.Select(e => e.EmbeddedId).SequenceEqual(Enumerable.Range(0, parts.Length + 3)), p.name + ": " + pick.Colliders.Count + " colliders, 2 grips, " + o.Embedded.Count + " numbered parts; lod " + string.Join("/", o.GetComponent<LODGroup>().GetLODs().Select(l => l.renderers.Length)));
         Check(o.Embedded.Select(e => (int)F(e, "hash")).Distinct().Count() == o.Embedded.Count, p.name + ": part numbers differ"); Object.DestroyImmediate(o.gameObject);
     }
 

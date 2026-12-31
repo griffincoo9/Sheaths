@@ -43,7 +43,7 @@ Version 1.1.11
 - In the open half of the Longsword Sheath a blade no longer cuts.
 - The server AND everybody who joins need this version, on PC and Quest.
 
-Version 1.1.13 (PC and server)
+Version 1.1.13
 - Medallions and their nails no longer push the sheath away: not when you hold one to it, not while you hammer, not when it is on.
 - Players and servers on 1.1.12 can still play together with this one. Best to have it on both.
 

@@ -26,16 +26,16 @@ namespace Township.Sheaths
         /// <summary>How far under the mouth they are, in metres.</summary>
         public const float Under = 0.07f;
 
-        readonly CraftingPart part; readonly Pickup pickup; readonly Transform transform; CraftingChanged changed; bool small, broken;
+        readonly CraftingPart part; readonly Pickup pickup; readonly Transform transform; readonly Sheath sheath; CraftingChanged changed; bool small, broken, stuck;
 
-        SheathCharms(CraftingPart on, Pickup of) { part = on; pickup = of; transform = on.transform; }
+        SheathCharms(CraftingPart on, Pickup of, Sheath it) { part = on; pickup = of; transform = on.transform; sheath = it; }
 
         /// <summary>For a sheath that has the slots; null for one that has none.</summary>
-        public static SheathCharms On(SheathHost host)
+        public static SheathCharms On(SheathHost host, Sheath it)
         {
             try
             {
-                var pickup = host.GetComponent<Pickup>(); var part = host.GetComponent<CraftingPart>(); if (!pickup || !part) return null; var c = new SheathCharms(part, pickup);
+                var pickup = host.GetComponent<Pickup>(); var part = host.GetComponent<CraftingPart>(); if (!pickup || !part) return null; var c = new SheathCharms(part, pickup, it);
                 c.changed = (Action<CraftingPart, bool>)c.Changed; part.add_OnCrafted(c.changed); part.add_OnDecrafted(c.changed); return c;
             }
             catch (Exception e) { MelonLogger.Error("Sheaths: trouble with the places for medallions: " + e); return null; }
@@ -50,15 +50,74 @@ namespace Township.Sheaths
         /// <summary>Every frame. Trouble here is said once, and the sheath goes on without it.</summary>
         public void Tick() { if (broken) return; try { Offer(); Hush(); } catch (Exception e) { broken = true; MelonLogger.Error("Sheaths: trouble with a medallion: " + e); } }
 
+        // ---------------------------------------------------------------- not in each other's way
+
+        // a medallion's chain and its nails hang on bodies that nothing can push back, so wherever they touch the sheath they would shove it away
+        class Close { public CraftingPart charm; public float ago; public int children = -1, age, told, sign; public readonly List<Collider> shapes = new List<Collider>(); }
+        readonly List<Close> close = new List<Close>(); readonly List<Collider> own = new List<Collider>();
+        /// <summary>How far from its place a medallion must be before it knocks against the sheath again, in metres.</summary>
+        const float Clear = 0.3f;
+
+        /// <summary>Every step of the physics. Trouble here is said once, and the sheath goes on without it.</summary>
+        public void Step() { if (stuck) return; try { KeepApart(); } catch (Exception e) { stuck = true; MelonLogger.Error("Sheaths: trouble with a medallion in the way: " + e); } }
+
+        void KeepApart()
+        {
+            if (!part || !pickup) return;
+            foreach (var s in part.slots)
+            {
+                if (!s) continue; var on = s.ConnectedPart; if (on) { Near(on); continue; }
+                var t = s.transform; for (int i = 0, n = t.childCount; i < n; i++) { var nailed = t.GetChild(i).GetComponent<CraftingPart>(); if (nailed) Near(nailed); } // one that is being nailed on only hangs under the slot
+            }
+            var held = Held(null); if (held) Near(held);
+            for (int i = close.Count - 1; i >= 0; i--)
+            {
+                var c = close[i]; if (!c.charm) { close.RemoveAt(i); continue; }
+                Look(c); bool pass = c.ago < 0.5f || !Away(c); c.ago += Time.fixedDeltaTime; var weapon = sheath.Blade;
+                int sign = (pass ? 1 : 2) + (c.charm.Insert && c.charm.Insert.ConnectedSlot ? 4 : 0); foreach (var a in own) sign = Sign(sign, a); foreach (var b in c.shapes) sign = Sign(sign, b); if (weapon) foreach (var a in weapon.Colliders) sign = Sign(sign, a);
+                if (sign == c.sign && --c.told > 0) continue; c.sign = sign; c.told = 5; Pass(own, c.shapes, pass); if (weapon) foreach (var a in weapon.Colliders) if (Solid(a)) Pass(a, c.shapes, pass); if (!pass) close.RemoveAt(i);
+            }
+        }
+
+        void Near(CraftingPart charm) { foreach (var c in close) if (c.charm && c.charm.Pointer == charm.Pointer) { c.ago = 0; return; } close.Add(new Close { charm = charm }); }
+
+        // its shapes, looked up again when nails come or go, and now and then
+        void Look(Close c)
+        {
+            if (own.Count == 0) foreach (var a in transform.GetComponentsInChildren<Collider>(true)) { if (!a || a.isTrigger) continue; var of = a.GetComponentInParent<Pickup>(); if (of && of.Pointer == pickup.Pointer) own.Add(a); } // those of a medallion that is on count as the sheath's to the game, so they are left out
+            int n = c.charm.transform.childCount; if (n == c.children && --c.age > 0) return; c.children = n; c.age = 25; c.shapes.Clear(); foreach (var b in c.charm.GetComponentsInChildren<Collider>(true)) if (b) c.shapes.Add(b);
+        }
+
+        // far enough from both places, and from the whole sheath, that nothing is overlapping when they can touch again
+        bool Away(Close c)
+        {
+            foreach (var s in part.slots) if (s && (s.transform.position - c.charm.transform.position).sqrMagnitude < Clear * Clear) return false;
+            foreach (var a in own) if (Solid(a)) { var box = a.bounds; foreach (var b in c.shapes) if (Solid(b) && box.Intersects(b.bounds)) return false; } return true;
+        }
+
+        static bool Solid(Collider c) => c && c.enabled && !c.isTrigger && c.gameObject.activeInHierarchy;
+        // the game forgets what may pass what whenever a shape is switched off and on, so it is told again when any of them changes, and every few steps. Asking it what it still knows may not work on the headset
+        static int Sign(int so, Collider c) => unchecked(so * 31 + (Solid(c) ? c.GetInstanceID() : 7));
+        static void Pass(List<Collider> these, List<Collider> those, bool pass) { foreach (var a in these) if (Solid(a)) Pass(a, those, pass); }
+        static void Pass(Collider a, List<Collider> those, bool pass) { foreach (var b in those) if (Solid(b)) Physics.IgnoreCollision(a, b, pass); }
+
         // shows where it goes when both are in the hands of whoever plays here, whichever was picked up first
         void Offer()
         {
             if (!pickup || !pickup.IsInteractedWith || part.PotentialConnection != null) return; var me = PlayerController.Current; if (!me) return;
+            var charm = Held(me); if (charm && charm.PotentialConnection == null) CraftingOptions.Create(me, part, charm);
+        }
+
+        // the medallion that somebody, or just this player, holds in one hand while the other holds this sheath
+        CraftingPart Held(PlayerController who)
+        {
+            if (!pickup.IsInteractedWith) return null;
             foreach (var hand in pickup.Interactors)
             {
-                if (!hand || !hand.Controller) continue; var whose = hand.Controller.PlayerController; if (!whose || whose.Pointer != me.Pointer) continue; var own = hand.Controller.Hand; var other = own ? own.OtherHand : null; var there = other ? other.Interactor : null; var thing = there ? there.InteractingWith : null; var held = thing ? thing.TryCast<Pickup>() : null;
-                var charm = held ? held.CraftingPart : null; if (charm && charm.Pointer != part.Pointer && charm.PotentialConnection == null && Takes(charm)) { CraftingOptions.Create(me, part, charm); return; }
+                if (!hand || !hand.Controller) continue; var whose = hand.Controller.PlayerController; if (!whose || who && whose.Pointer != who.Pointer) continue; var own = hand.Controller.Hand; var other = own ? own.OtherHand : null; var there = other ? other.Interactor : null; var thing = there ? there.InteractingWith : null; var held = thing ? thing.TryCast<Pickup>() : null;
+                var charm = held ? held.CraftingPart : null; if (charm && charm.Pointer != part.Pointer && Takes(charm)) return charm;
             }
+            return null;
         }
 
         // whether there is a free place for this

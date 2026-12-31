@@ -458,9 +458,9 @@ namespace Township.Sheaths
         Sheath it; SheathCharms charms;
         /// <summary>The sheath itself.</summary>
         [Il2CppInterop.Runtime.Attributes.HideFromIl2Cpp] public Sheath It => it;
-        void Awake() { it = new Sheath(this); it.Awake(); charms = SheathCharms.On(this); }
+        void Awake() { it = new Sheath(this); it.Awake(); charms = SheathCharms.On(this, it); }
         void OnDestroy() { it?.OnDestroy(); it = null; charms?.Off(); charms = null; }
-        void FixedUpdate() { it?.FixedUpdate(); }
+        void FixedUpdate() { it?.FixedUpdate(); charms?.Step(); }
         void LateUpdate() { it?.LateUpdate(); charms?.Tick(); }
     }
 }

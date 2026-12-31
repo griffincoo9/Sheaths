@@ -1,4 +1,4 @@
-Sheaths 1.1.12 for the regular game
+Sheaths 1.1.13 for the regular game
 ===================================
 Sheaths for the Short Sword, Longsword, Dagger, Katana and Rapier. Slide the weapon in at the mouth, push it home, pull to draw.
 Crafted on the crafting deck; the pages are in the crafting book.
@@ -42,6 +42,10 @@ Version 1.1.11
   The list is in TalesUntoldBlades.cs: numbers only, nothing of that mod is copied.
 - In the open half of the Longsword Sheath a blade no longer cuts.
 - The server AND everybody who joins need this version, on PC and Quest.
+
+Version 1.1.13 (PC and server)
+- Medallions and their nails no longer push the sheath away: not when you hold one to it, not while you hammer, not when it is on.
+- Players and servers on 1.1.12 can still play together with this one. Best to have it on both.
 
 Version 1.1.12
 - Every sheath has two places for bag medallions, one on each face just under the mouth: the bag's own kind of slot, so whatever goes on a bag there goes on here.

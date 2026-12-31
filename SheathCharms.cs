@@ -21,13 +21,13 @@ namespace Township.Sheaths
         /// <summary>How far under the mouth they are, in metres.</summary>
         public const float Under = 0.07f;
 
-        CraftingPart part; Pickup pickup; bool small;
+        CraftingPart part; Pickup pickup; Sheath sheath; bool small;
         static readonly System.Reflection.MethodInfo SetSize = AccessTools.PropertySetter(typeof(CraftingPart), nameof(CraftingPart.Size));
 
         /// <summary>The sheath as something that parts go on.</summary>
         public CraftingPart Part => part ? part : part = GetComponent<CraftingPart>();
 
-        void Awake() { pickup = GetComponent<Pickup>(); Part.OnCrafted += Changed; Part.OnDecrafted += Changed; }
+        void Awake() { pickup = GetComponent<Pickup>(); sheath = GetComponent<Sheath>(); Part.OnCrafted += Changed; Part.OnDecrafted += Changed; }
         void OnDestroy() { if (part) { part.OnCrafted -= Changed; part.OnDecrafted -= Changed; } }
 
         // a medallion counts as less than nothing in size, and the slot on the back takes nothing smaller than a sheath: so hanging one on changes neither its size nor how it is stored
@@ -35,15 +35,63 @@ namespace Township.Sheaths
 
         void Update() { if (!SheathMod.Server) Offer(); }
 
+        // ---------------------------------------------------------------- not in each other's way
+
+        // a medallion's chain and its nails hang on bodies that nothing can push back, so wherever they touch the sheath they would shove it away
+        class Close { public CraftingPart charm; public float ago; public readonly List<Collider> shapes = new List<Collider>(); }
+        readonly List<Close> close = new List<Close>(); readonly List<Collider> own = new List<Collider>(); static readonly List<Collider> found = new List<Collider>();
+        /// <summary>How far from its place a medallion must be before it knocks against the sheath again, in metres.</summary>
+        const float Clear = 0.3f;
+
+        void FixedUpdate()
+        {
+            if (!part) return;
+            foreach (var s in part.Slots) { if (s.ConnectedPart) Near(s.ConnectedPart); else { var t = s.transform; for (int i = 0; i < t.childCount; i++) if (t.GetChild(i).TryGetComponent<CraftingPart>(out var nailed)) Near(nailed); } } // one that is being nailed on only hangs under the slot
+            var held = Held(null, out _); if (held) Near(held);
+            for (int i = close.Count - 1; i >= 0; i--)
+            {
+                var c = close[i]; if (!c.charm) { close.RemoveAt(i); continue; }
+                bool pass = c.ago < 0.5f || !Away(c.charm); c.ago += Time.fixedDeltaTime; Pass(c, pass); if (!pass) close.RemoveAt(i);
+            }
+        }
+
+        void Near(CraftingPart charm) { foreach (var c in close) if (c.charm == charm) { c.ago = 0; return; } close.Add(new Close { charm = charm }); }
+
+        // far enough from both places, and from the whole sheath, that nothing is overlapping when they can touch again
+        bool Away(CraftingPart charm)
+        {
+            foreach (var s in part.Slots) if ((s.transform.position - charm.transform.position).sqrMagnitude < Clear * Clear) return false;
+            Own(); charm.GetComponentsInChildren(false, found); foreach (var a in own) if (On(a)) foreach (var b in found) if (On(b) && a.bounds.Intersects(b.bounds)) return false; return true;
+        }
+
+        static bool On(Collider c) => c && c.enabled && !c.isTrigger && c.gameObject.activeInHierarchy;
+        // the sheath's own shapes; those of a medallion that is on count as the sheath's to the game, so they are left out
+        void Own() { if (own.Count > 0) return; GetComponentsInChildren(true, own); own.RemoveAll(c => c.isTrigger || c.GetComponentInParent<Pickup>() != pickup); }
+
+        // the game forgets what may pass what whenever a shape is switched off and on, so this looks each time
+        void Pass(Close c, bool pass)
+        {
+            Own(); c.charm.GetComponentsInChildren(false, c.shapes); Pass(own, c.shapes, pass); var weapon = sheath ? sheath.Blade : null; if (weapon) Pass(weapon.Colliders, c.shapes, pass);
+        }
+        static void Pass(IEnumerable<Collider> these, List<Collider> those, bool pass) { foreach (var a in these) if (On(a)) foreach (var b in those) if (On(b) && Physics.GetIgnoreCollision(a, b) != pass) Physics.IgnoreCollision(a, b, pass); }
+
+        // the medallion that somebody holds in one hand while the other holds this sheath
+        CraftingPart Held(PlayerController who, out PlayerController holder)
+        {
+            holder = null; if (!pickup.IsInteractedWith) return null;
+            foreach (var hand in pickup.Interactors)
+            {
+                if (!hand || !hand.Controller || !hand.Controller.PlayerController || who && hand.Controller.PlayerController != who) continue; var other = hand.Controller.Hand ? hand.Controller.Hand.OtherHand : null; var held = other && other.Interactor ? other.Interactor.InteractingWith as Pickup : null;
+                var charm = held ? held.CraftingPart : null; if (charm && charm != part && Takes(charm)) { holder = hand.Controller.PlayerController; return charm; }
+            }
+            return null;
+        }
+
         // shows where it goes when both are in the hands of whoever plays here, whichever was picked up first
         void Offer()
         {
             if (!pickup.IsInteractedWith || part.PotentialConnection != null) return; var me = PlayerController.Current; if (!me) return;
-            foreach (var hand in pickup.Interactors)
-            {
-                if (!hand || !hand.Controller || hand.Controller.PlayerController != me) continue; var other = hand.Controller.Hand ? hand.Controller.Hand.OtherHand : null; var held = other && other.Interactor ? other.Interactor.InteractingWith as Pickup : null;
-                var charm = held ? held.CraftingPart : null; if (charm && charm != part && charm.PotentialConnection == null && Takes(charm)) { CraftingOptions.Create(me, part, charm); return; }
-            }
+            var charm = Held(me, out _); if (charm && charm.PotentialConnection == null) CraftingOptions.Create(me, part, charm);
         }
 
         /// <summary>Whether there is a free place for this.</summary>

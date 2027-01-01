@@ -8,9 +8,9 @@ using Il2CppInterop.Runtime.Injection;
 using MelonLoader;
 using UnityEngine;
 
-[assembly: MelonInfo(typeof(Township.Sheaths.SheathMod), "Sheaths", "1.1.13", "ATT modder")]
+[assembly: MelonInfo(typeof(Township.Sheaths.SheathMod), "Sheaths", "1.1.14", "ATT modder")]
 [assembly: MelonGame("Alta", "Att_Quest")]
-[assembly: AssemblyVersion("1.1.13.0")]
+[assembly: AssemblyVersion("1.1.14.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETCoreApp,Version=v8.0")]
 
 namespace Township.Sheaths
@@ -27,7 +27,7 @@ namespace Township.Sheaths
         {
             ClassInjector.RegisterTypeInIl2Cpp<SheathHost>(); Pack pack;
             using (var s = typeof(SheathMod).Assembly.GetManifestResourceStream("sheaths")) pack = Pack.Open(s, true); SheathSound.Files = pack.sounds;
-            Sheaths.Register.Hook(HarmonyInstance, pack); Try("the crafting deck", () => SheathDeck.Hook(HarmonyInstance)); Try("servers", () => Net.Listen(HarmonyInstance)); Try("whose sheath it is", () => Sheath.Guard(HarmonyInstance));
+            Sheaths.Register.Hook(HarmonyInstance, pack); Try("the crafting deck", () => SheathDeck.Hook(HarmonyInstance)); Try("servers", () => Net.Listen(HarmonyInstance));
             Net.FromServer = (what, r) => { if (what == Say.Blade) Read(r); }; MelonLogger.Msg("Sheaths: " + pack.sheaths.Length + " read, waiting for the game to load.");
         }
 

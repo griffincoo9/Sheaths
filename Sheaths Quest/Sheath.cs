@@ -78,20 +78,8 @@ namespace Township.Sheaths
 
         static readonly List<Sheath> all = new List<Sheath>();
 
-        /// <summary>Listens to the game asking whether a hand may take something.</summary>
-        public static void Guard(HarmonyLib.Harmony h) => h.Patch(HarmonyLib.AccessTools.Method(typeof(Interactable), nameof(Interactable.AssessInteraction)), postfix: new HarmonyLib.HarmonyMethod(typeof(Sheath), nameof(Assessed)));
-        static void Assessed(Interactable __instance, Interactor __0, ref bool __result)
-        {
-            if (!__result) return; try { foreach (var s in all) if (s.Refuses(__0, __instance)) { __result = false; return; } } catch (System.Exception) { } // one that is just going away
-        }
-
-        /// <summary>Whether this hand may not take this: a weapon in a sheath that somebody else wears or holds.</summary>
-        public bool Refuses(Interactor hand, Interactable what)
-        {
-            if (!dock || !hand || !(what.Pointer == dock.Pointer || blade && what.Pointer == blade.Pointer)) return false;
-            foreach (var i in what.Interactors) if (i && i.Pointer == hand.Pointer) return false; // one who is still putting a blade in may take it back
-            var owner = Owner; var who = hand.Controller ? hand.Controller.PlayerController : null; return owner && who && who.Pointer != owner.Pointer;
-        }
+        // whether a hand may take a weapon out of somebody else's sheath is up to the server (Guard.cs of the PC version). Never hook Interactable.AssessInteraction here:
+        // the game asks it before every grab of anything, and it hands back its score through an out parameter
 
         PickupDockInteractionHandler taken, landed; Pickup resting; Pose restAt; bool restKnown; float nextLook;
 

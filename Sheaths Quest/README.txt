@@ -1,4 +1,4 @@
-Sheaths 1.1.13 for the Quest game
+Sheaths 1.1.14 for the Quest game
 =================================
 The same sheaths as the PC mod, for A Township Tale on a Quest with LemonLoader.
 
@@ -34,6 +34,10 @@ Version 1.1.11
   The list is in TalesUntoldBlades.cs: numbers only, nothing of that mod is copied.
 - In the open half of the Longsword Sheath a blade no longer cuts.
 - The server AND everybody who joins need this version, on PC and Quest.
+
+Version 1.1.14
+- The mod no longer listens in on every grab, which could keep hands from taking things.
+  That nobody takes a weapon out of somebody else's sheath is now only up to the server.
 
 Version 1.1.13
 - Medallions and their nails no longer push the sheath away: not when you hold one to it, not while you hammer, not when it is on.
